@@ -1,12 +1,16 @@
 import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
-import collectionVeiled from "@/assets/collection-veiled.jpg";
-import collectionModern from "@/assets/collection-modern.jpg";
-import collectionMen from "@/assets/collection-men.jpg";
 import { useCatalog } from "@/hooks/use-catalog";
 import ProductCard from "@/components/ProductCard";
 import { matchesCollection, matchesProduct } from "@/lib/search";
+import { photoUrls } from "@/data/photos";
+
+const {
+  "collection-veiled.jpg": collectionVeiled,
+  "collection-modern.jpg": collectionModern,
+  "collection-men.jpg": collectionMen,
+} = photoUrls;
 
 const collectionImages = new Map([
   ["femmes-voilees", collectionVeiled],

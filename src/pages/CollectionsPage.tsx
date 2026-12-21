@@ -1,18 +1,22 @@
 import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
-import heroImage from "@/assets/hero-image.jpg";
-import collectionVeiledHero from "@/assets/col-veiled-abaya-noire.jpg";
-import collectionModernHero from "@/assets/collection-veiled.jpg";
-import collectionMenHero from "@/assets/yereolof.jpg";
-import modernBlazerCamelImage from "@/assets/col-modern-blazer-camel.jpg";
-import abayaRoseImage from "@/assets/abayarose.jpg";
-import modernRobeSaugeImage from "@/assets/col-modern-robe-sauge.jpg";
-import pantalonLargeImage from "@/assets/pantalonlarge.jpg";
-import product3Image from "@/assets/product-3.jpg";
-import colMenJalabaImage from "@/assets/col-men-jalaba.jpg";
-import hommeModerneImage from "@/assets/homme_moderne.jpg";
 import { useCatalog } from "@/hooks/use-catalog";
 import ProductCard from "@/components/ProductCard";
+import { photoUrls } from "@/data/photos";
+
+const {
+  "hero-image.jpg": heroImage,
+  "col-veiled-abaya-noire.jpg": collectionVeiledHero,
+  "collection-veiled.jpg": collectionModernHero,
+  "yereolof.jpg": collectionMenHero,
+  "col-modern-blazer-camel.jpg": modernBlazerCamelImage,
+  "abayarose.jpg": abayaRoseImage,
+  "col-modern-robe-sauge.jpg": modernRobeSaugeImage,
+  "pantalonlarge.jpg": pantalonLargeImage,
+  "product-3.jpg": product3Image,
+  "col-men-jalaba.jpg": colMenJalabaImage,
+  "homme_moderne.jpg": hommeModerneImage,
+} = photoUrls;
 
 const collectionImages = new Map([
   ["femmes-voilees", collectionVeiledHero],

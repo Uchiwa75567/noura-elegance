@@ -40,10 +40,12 @@ Avec `psql`, la commande interactive `\password noura_catalog_reader` permet de 
 
 - `categories` et `collections` ont des identifiants textuels stables, des libellés et un ordre d’affichage. Une collection a aussi une description.
 - `products` conserve l’identifiant textuel utilisé par React et le panier, le nom, la description, les deux références, les tailles et couleurs ordonnées, et l’indicateur de nouveauté. `price_fcfa` est un entier non négatif. Un brouillon peut avoir un prix inconnu.
-- `product_images` conserve des références dans l’ordre d’affichage. Chaque ligne contient une clé d’asset Vite ou une URL HTTPS et éventuellement un texte alternatif. L’API renvoie la première image. Les fichiers actuels restent dans le dépôt.
+- `product_images` conserve des références dans l’ordre d’affichage. Pour les nouvelles photos, renseigner l’URL HTTPS de livraison Cloudinary et le texte alternatif. L’API renvoie la première image. Les anciennes clés d’asset restent compatibles et le frontend les résout vers les URL Cloudinary correspondantes.
 - Les vues publiques exposent les produits dont la date de publication est atteinte et qui disposent d’une image. Un prix est obligatoire pour fixer une date de publication. Les catégories et collections sont visibles dans l’API lorsqu’elles contiennent au moins un produit public.
 
-Les migrations créent un catalogue vide. Pour la reprise des données, conserver les identifiants `1` à `8` de `src/data/products.ts` et `9` de la boutique ainsi que les trois identifiants de collections existants. Vérifier les images par référence, car certains visuels diffèrent entre accueil, boutique, recherche et collections. Les clés embarquées reconnues sont listées dans `src/hooks/use-catalog.ts`. Ajouter une clé au frontend avant de la publier via l’API. Valider les prix et médias avant de renseigner `published_at`.
+Les migrations créent un catalogue vide. Pour la reprise des données, conserver les identifiants `1` à `8` de `src/data/products.ts` et `9` de la boutique ainsi que les trois identifiants de collections existants. Vérifier les images par référence, car certains visuels diffèrent entre accueil, boutique, recherche et collections. Les URL versionnées du catalogue de secours et des pages sont définies dans `src/data/photos.ts`. Valider les prix et la livraison des médias avant de renseigner `published_at`.
+
+Les fichiers sont gérés dans le dossier Cloudinary `noura-aicha`. Les sous-dossiers `photos`, `archives` et `tests` contiennent respectivement les photos servies par la boutique, les anciens fichiers inutilisés et les images d’essai. Les archives et images d’essai utilisent la livraison authentifiée. PostgreSQL conserve les références et métadonnées. Une future interface d’administration pourra téléverser les fichiers via un flux Cloudinary signé après authentification et conserver l’identifiant Cloudinary si elle doit gérer les remplacements.
 
 ## Contrat HTTP
 

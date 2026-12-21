@@ -1,12 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { collections, products, type Product } from "@/data/products";
-import product1 from "@/assets/product-1.jpg";
-import product2 from "@/assets/product-2.jpg";
-import product3 from "@/assets/product-3.jpg";
-import product4 from "@/assets/product-4.jpg";
-import jalaba from "@/assets/col-men-jalaba.jpg";
-import pashmina from "@/assets/cinq_colle.jpg";
+import { photoUrls } from "@/data/photos";
 
 const catalogUrl = import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/+$/, "");
 const id = z.string().max(64).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);
@@ -16,6 +11,7 @@ const collection = category.extend({ description: label });
 const image = z.object({
   assetKey: z.string().nullable(),
   url: z.string().url().startsWith("https://").nullable(),
+  alt: z.string().nullable().optional(),
 }).refine(({ assetKey, url }) => (assetKey === null) !== (url === null));
 const product = z.object({
   id,
@@ -36,14 +32,7 @@ const catalog = z.object({
   collections: z.array(collection),
 });
 
-const assetImages = new Map([
-  ["product-1.jpg", product1],
-  ["product-2.jpg", product2],
-  ["product-3.jpg", product3],
-  ["product-4.jpg", product4],
-  ["col-men-jalaba.jpg", jalaba],
-  ["cinq_colle.jpg", pashmina],
-]);
+const assetImages = new Map<string, string>(Object.entries(photoUrls));
 
 const localCatalog = {
   products,
@@ -80,6 +69,7 @@ async function fetchCatalog(signal: AbortSignal) {
       colors,
       isNew,
       image: image.url ?? assetImages.get(image.assetKey ?? "") ?? "/placeholder.svg",
+      imageAlt: image.alt?.trim(),
     })),
   };
 }

@@ -4,13 +4,17 @@ import { products, type Product } from "@/data/products";
 import { useCatalog } from "@/hooks/use-catalog";
 import ProductCard from "@/components/ProductCard";
 import { Link } from "react-router-dom";
-import echarpeImage from "@/assets/echarpe.jpg";
-import colVeiledHeroImage from "@/assets/col-veiled-hero.jpg";
-import colVeiledAbayaNoireImage from "@/assets/col-veiled-abaya-noire.jpg";
-import colModernBlazerCamelImage from "@/assets/col-modern-blazer-camel.jpg";
-import hommeModerneImage from "@/assets/homme_moderne.jpg";
-import voileBlancImage from "@/assets/voile_blanc.jpg";
-import cinqColleImage from "@/assets/cinq_colle.jpg";
+import { photoUrls } from "@/data/photos";
+
+const {
+  "echarpe.jpg": echarpeImage,
+  "col-veiled-hero.jpg": colVeiledHeroImage,
+  "col-veiled-abaya-noire.jpg": colVeiledAbayaNoireImage,
+  "col-modern-blazer-camel.jpg": colModernBlazerCamelImage,
+  "homme_moderne.jpg": hommeModerneImage,
+  "voile_blanc.jpg": voileBlancImage,
+  "cinq_colle.jpg": cinqColleImage,
+} = photoUrls;
 
 const sortOptions = [
   { value: "default", label: "Trier par" },

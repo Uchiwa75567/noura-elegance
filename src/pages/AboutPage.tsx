@@ -1,8 +1,12 @@
 import { motion } from "framer-motion";
 import { Globe, Heart, Leaf, type LucideIcon } from "lucide-react";
-import founderImage from "@/assets/founder.jpg";
-import heroImage from "@/assets/hero-image.jpg";
-import collectionVeiled from "@/assets/collection-veiled.jpg";
+import { photoUrls } from "@/data/photos";
+
+const {
+  "founder.jpg": founderImage,
+  "hero-image.jpg": heroImage,
+  "collection-veiled.jpg": collectionVeiled,
+} = photoUrls;
 
 const fadeInUp = {
   initial: { opacity: 0, y: 24 },

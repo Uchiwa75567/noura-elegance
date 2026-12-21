@@ -81,7 +81,10 @@ test("queries PostgreSQL and exposes only published products with images",
          12500, ARRAY['Unique'], ARRAY['Crème'], CURRENT_TIMESTAMP);
       INSERT INTO catalog.product_images (product_id, position, asset_key)
       VALUES ('test-public', 1, 'product-2.jpg'), ('test-public', 0, 'product-1.jpg'),
-             ('test-draft', 0, 'product-1.jpg'), ('test-future', 0, 'product-1.jpg');
+             ('test-future', 0, 'product-1.jpg');
+      INSERT INTO catalog.product_images (product_id, position, url, alt_text)
+      VALUES ('test-draft', 0, 'https://res.cloudinary.com/demo/image/authenticated/catalog-draft.gif',
+              'Aperçu du brouillon');
     `);
 
     for (const sql of [
@@ -114,6 +117,14 @@ test("queries PostgreSQL and exposes only published products with images",
     }]);
 
     assert.deepEqual(await (await get("/api/v1/products/test-public")).json(), snapshot.products[0]);
+    const { rows: draftImages } = await db.query(
+      "SELECT url, alt_text FROM catalog.product_images WHERE product_id = $1 AND position = $2",
+      ["test-draft", 0],
+    );
+    assert.deepEqual(draftImages, [{
+      url: "https://res.cloudinary.com/demo/image/authenticated/catalog-draft.gif",
+      alt_text: "Aperçu du brouillon",
+    }]);
     for (const id of ["test-draft", "test-future", "test-no-image", "missing"]) {
       assert.equal((await get(`/api/v1/products/${id}`)).status, 404);
     }

@@ -1,14 +1,19 @@
-import product1 from "@/assets/product-1.jpg";
-import product2 from "@/assets/product-2.jpg";
-import product3 from "@/assets/product-3.jpg";
-import product4 from "@/assets/product-4.jpg";
-import colMenJalaba from "@/assets/col-men-jalaba.jpg";
+import { photoUrls } from "@/data/photos";
+
+const {
+  "product-1.jpg": product1,
+  "product-2.jpg": product2,
+  "product-3.jpg": product3,
+  "product-4.jpg": product4,
+  "col-men-jalaba.jpg": colMenJalaba,
+} = photoUrls;
 
 export interface Product {
   id: string;
   name: string;
   price: number;
   image: string;
+  imageAlt?: string;
   category: string;
   collection: string;
   isNew?: boolean;

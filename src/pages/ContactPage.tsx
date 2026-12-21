@@ -2,7 +2,9 @@ import { useState } from "react";
 import { motion } from "framer-motion";
 import { Mail, Phone, MapPin } from "lucide-react";
 import { toast } from "sonner";
-import heroImage from "@/assets/hero-image.jpg";
+import { photoUrls } from "@/data/photos";
+
+const heroImage = photoUrls["hero-image.jpg"];
 
 const ContactPage = () => {
   const [form, setForm] = useState({ name: "", email: "", subject: "", message: "" });

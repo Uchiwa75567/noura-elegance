@@ -25,7 +25,7 @@ const ProductCard = ({ product }: ProductCardProps) => {
       >
         <img
           src={product.image}
-          alt={product.name}
+          alt={product.imageAlt || product.name}
           className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
           loading="lazy"
         />

@@ -1,14 +1,18 @@
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { ShoppingBag, Star } from "lucide-react";
-import heroImage from "@/assets/hero-image.jpg";
-import collectionVeiled from "@/assets/femme_moderne_voile.jpg";
-import collectionModern from "@/assets/femme_moderne_vide.jpg";
-import collectionMen from "@/assets/homme_moderne.jpg";
-import homeProduct2Image from "@/assets/col-veiled-hero.jpg";
-import homeProduct4Image from "@/assets/echarpe.jpg";
 import { useCatalog } from "@/hooks/use-catalog";
 import { useCart } from "@/context/CartContext";
+import { photoUrls } from "@/data/photos";
+
+const {
+  "hero-image.jpg": heroImage,
+  "femme_moderne_voile.jpg": collectionVeiled,
+  "femme_moderne_vide.jpg": collectionModern,
+  "homme_moderne.jpg": collectionMen,
+  "col-veiled-hero.jpg": homeProduct2Image,
+  "echarpe.jpg": homeProduct4Image,
+} = photoUrls;
 
 const fadeInUp = {
   initial: { opacity: 0, y: 30 },
@@ -277,7 +281,7 @@ const Index = () => {
                   >
                     <img
                       src={product.image}
-                      alt={product.name}
+                    alt={product.imageAlt || product.name}
                       className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                       loading="lazy"
                     />

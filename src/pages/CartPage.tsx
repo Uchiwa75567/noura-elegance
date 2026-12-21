@@ -55,7 +55,7 @@ const CartPage = () => {
                   className="flex gap-6 border-b border-border/50 pb-6"
                 >
                   <div className="w-24 h-32 bg-muted rounded-sm overflow-hidden shrink-0">
-                    <img src={item.product.image} alt={item.product.name} className="w-full h-full object-cover" />
+                    <img src={item.product.image} alt={item.product.imageAlt || item.product.name} className="w-full h-full object-cover" />
                   </div>
                   <div className="flex-1 flex flex-col justify-between">
                     <div>
