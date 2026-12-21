@@ -1,6 +1,7 @@
 import { useState, useMemo } from "react";
 import { motion } from "framer-motion";
 import { products, type Product } from "@/data/products";
+import { useCatalog } from "@/hooks/use-catalog";
 import ProductCard from "@/components/ProductCard";
 import { Link } from "react-router-dom";
 import echarpeImage from "@/assets/echarpe.jpg";
@@ -11,7 +12,6 @@ import hommeModerneImage from "@/assets/homme_moderne.jpg";
 import voileBlancImage from "@/assets/voile_blanc.jpg";
 import cinqColleImage from "@/assets/cinq_colle.jpg";
 
-const categories = ["Tout", "Hijabs", "Robes", "Vestes", "Pantalons", "Accessoires", "Abayas", "Chemises", "Costumes"];
 const sortOptions = [
   { value: "default", label: "Trier par" },
   { value: "price-asc", label: "Prix croissant" },
@@ -48,16 +48,20 @@ const shopProducts: Product[] = [
 ];
 
 const ShopPage = () => {
+  const catalog = useCatalog();
+  const displayedProducts = catalog.isRemote ? catalog.products : shopProducts;
+  const categories = ["Tout", ...catalog.categories.map(({ name }) => name)];
   const [activeCategory, setActiveCategory] = useState("Tout");
   const [sortBy, setSortBy] = useState("default");
+  const category = categories.includes(activeCategory) ? activeCategory : "Tout";
 
   const filtered = useMemo(() => {
-    let result = activeCategory === "Tout" ? shopProducts : shopProducts.filter((p) => p.category === activeCategory);
+    let result = category === "Tout" ? displayedProducts : displayedProducts.filter((p) => p.category === category);
     if (sortBy === "price-asc") result = [...result].sort((a, b) => a.price - b.price);
     else if (sortBy === "price-desc") result = [...result].sort((a, b) => b.price - a.price);
     else if (sortBy === "name") result = [...result].sort((a, b) => a.name.localeCompare(b.name));
     return result;
-  }, [activeCategory, sortBy]);
+  }, [category, displayedProducts, sortBy]);
 
   return (
     <div className="py-8 md:py-12">
@@ -87,7 +91,7 @@ const ShopPage = () => {
                   <button
                     onClick={() => setActiveCategory(cat)}
                     className={`text-sm font-sans transition-colors ${
-                      activeCategory === cat ? "text-primary font-medium" : "text-foreground/60 hover:text-foreground"
+                      category === cat ? "text-primary font-medium" : "text-foreground/60 hover:text-foreground"
                     }`}
                   >
                     {cat}

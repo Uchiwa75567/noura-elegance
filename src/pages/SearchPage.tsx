@@ -4,31 +4,31 @@ import { motion } from "framer-motion";
 import collectionVeiled from "@/assets/collection-veiled.jpg";
 import collectionModern from "@/assets/collection-modern.jpg";
 import collectionMen from "@/assets/collection-men.jpg";
-import { collections, products } from "@/data/products";
+import { useCatalog } from "@/hooks/use-catalog";
 import ProductCard from "@/components/ProductCard";
-import { groupProductsByCollection, matchesCollection, matchesProduct } from "@/lib/search";
+import { matchesCollection, matchesProduct } from "@/lib/search";
 
-const collectionImages: Record<string, string> = {
-  "femmes-voilees": collectionVeiled,
-  "femmes-modernes": collectionModern,
-  hommes: collectionMen,
-};
+const collectionImages = new Map([
+  ["femmes-voilees", collectionVeiled],
+  ["femmes-modernes", collectionModern],
+  ["hommes", collectionMen],
+]);
 
 const SearchPage = () => {
+  const { collections, products } = useCatalog();
   const [searchParams] = useSearchParams();
   const query = searchParams.get("q") ?? "";
 
   const { matchedProducts, matchedCollections } = useMemo(() => {
-    const matchedProducts = products.filter((product) => matchesProduct(product, query));
-    const productsByCollection = groupProductsByCollection(matchedProducts);
-
-    const matchedCollections = collections.filter((collection) => {
-      if (matchesCollection(collection.id, query)) return true;
-      return Boolean(productsByCollection[collection.id]?.length);
-    });
+    const names = new Map<string, string>(collections.map(({ id, name }) => [id, name]));
+    const matchedProducts = products.filter((product) => matchesProduct(product, query, names.get(product.collection) ?? ""));
+    const collectionIds = new Set(matchedProducts.map((product) => product.collection));
+    const matchedCollections = collections.filter((collection) =>
+      matchesCollection(collection, query) || collectionIds.has(collection.id),
+    );
 
     return { matchedProducts, matchedCollections };
-  }, [query]);
+  }, [query, collections, products]);
 
   const hasQuery = query.trim().length > 0;
   const totalResults = matchedProducts.length + matchedCollections.length;
@@ -73,7 +73,7 @@ const SearchPage = () => {
                     <Link key={collection.id} to="/collections" className="group block">
                       <div className="relative aspect-[3/4] overflow-hidden rounded-sm mb-4">
                         <img
-                          src={collectionImages[collection.id]}
+                          src={collectionImages.get(collection.id) ?? products.find((p) => p.collection === collection.id)?.image ?? "/placeholder.svg"}
                           alt={collection.name}
                           className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                           loading="lazy"

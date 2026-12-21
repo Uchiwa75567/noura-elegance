@@ -7,7 +7,7 @@ import collectionModern from "@/assets/femme_moderne_vide.jpg";
 import collectionMen from "@/assets/homme_moderne.jpg";
 import homeProduct2Image from "@/assets/col-veiled-hero.jpg";
 import homeProduct4Image from "@/assets/echarpe.jpg";
-import { products } from "@/data/products";
+import { useCatalog } from "@/hooks/use-catalog";
 import { useCart } from "@/context/CartContext";
 
 const fadeInUp = {
@@ -87,9 +87,10 @@ const StarRating = ({ count = 5, filled = 4 }: { count?: number; filled?: number
 
 const Index = () => {
   const { addItem } = useCart();
+  const { products, isRemote } = useCatalog();
   const featuredProducts = products.slice(0, 4).map((product) => ({
     ...product,
-    image: featuredProductImages[product.id] ?? product.image,
+    image: isRemote ? product.image : featuredProductImages[product.id] ?? product.image,
   }));
 
   return (

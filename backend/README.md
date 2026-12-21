@@ -1,0 +1,92 @@
+# API catalogue Noura Aïcha
+
+Le frontend React sur Vercel appelle une API HTTP Express sur Render. Seule l’API se connecte à PostgreSQL sur Neon. Node.js 24 est utilisé pour le backend.
+
+## Démarrer et migrer
+
+Dans `backend/`, copier `.env.example` vers `.env` puis renseigner les variables dans ce fichier ignoré par Git ou dans l’environnement du processus.
+
+```sh
+npm ci
+npm run build
+npm run migrate
+npm start
+```
+
+| Variable | Utilisation |
+| --- | --- |
+| `MIGRATION_DATABASE_URL` | Connexion PostgreSQL directe avec les droits de migration, à fournir au processus de migration. |
+| `DATABASE_URL` | Connexion PostgreSQL du rôle de lecture, à fournir au processus HTTP. |
+| `CORS_ORIGINS` | Origines HTTP(S) exactes, séparées par des virgules, sans barre oblique finale. Une valeur vide bloque les requêtes des navigateurs qui envoient un en-tête `Origin`. |
+| `PORT` | Port injecté par Render. En local, la valeur par défaut est `3001`. |
+
+Pour Neon, choisir une connexion PostgreSQL directe pour les migrations et utiliser `sslmode=verify-full` pour les connexions distantes. Le service HTTP utilise un pool de cinq connexions au maximum. Conserver les deux URL côté serveur.
+
+Les scripts SQL sont appliqués par ordre numérique dans une transaction, avec un verrou PostgreSQL pour sérialiser les exécutions concurrentes. La table `public.noura_schema_migrations` conserve les noms et sommes de contrôle. Ajouter un fichier numéroté pour chaque évolution.
+
+Après la migration, exécuter ces droits avec le propriétaire des objets. Créer le rôle de connexion par SQL avec un secret généré et géré hors de Git, puis utiliser ses identifiants pour `DATABASE_URL`.
+
+```sql
+CREATE ROLE noura_catalog_reader LOGIN;
+GRANT CONNECT ON DATABASE noura_catalog TO noura_catalog_reader;
+GRANT USAGE ON SCHEMA catalog TO noura_catalog_reader;
+GRANT SELECT ON catalog.public_products, catalog.public_categories, catalog.public_collections
+TO noura_catalog_reader;
+```
+
+Avec `psql`, la commande interactive `\password noura_catalog_reader` permet de renseigner le mot de passe sans l’inscrire dans le script. Appliquer la création du rôle une seule fois sur la branche Neon visée, et accorder les droits après l’application du schéma.
+
+## Modèle et publication
+
+- `categories` et `collections` ont des identifiants textuels stables, des libellés et un ordre d’affichage. Une collection a aussi une description.
+- `products` conserve l’identifiant textuel utilisé par React et le panier, le nom, la description, les deux références, les tailles et couleurs ordonnées, et l’indicateur de nouveauté. `price_fcfa` est un entier non négatif. Un brouillon peut avoir un prix inconnu.
+- `product_images` conserve des références dans l’ordre d’affichage. Chaque ligne contient une clé d’asset Vite ou une URL HTTPS et éventuellement un texte alternatif. L’API renvoie la première image. Les fichiers actuels restent dans le dépôt.
+- Les vues publiques exposent les produits dont la date de publication est atteinte et qui disposent d’une image. Un prix est obligatoire pour fixer une date de publication. Les catégories et collections sont visibles dans l’API lorsqu’elles contiennent au moins un produit public.
+
+Les migrations créent un catalogue vide. Pour la reprise des données, conserver les identifiants `1` à `8` de `src/data/products.ts` et `9` de la boutique ainsi que les trois identifiants de collections existants. Vérifier les images par référence, car certains visuels diffèrent entre accueil, boutique, recherche et collections. Les clés embarquées reconnues sont listées dans `src/hooks/use-catalog.ts`. Ajouter une clé au frontend avant de la publier via l’API. Valider les prix et médias avant de renseigner `published_at`.
+
+## Contrat HTTP
+
+| Route | Réponse |
+| --- | --- |
+| `GET /health` | `200 {"status":"ok"}` lorsque le serveur HTTP répond. Cette sonde laisse Neon se mettre en veille. |
+| `GET /api/v1/catalog` | Objet `products`, `categories`, `collections`, avec trois listes triées, y compris quand le catalogue est vide. La réponse est un instantané complet adapté au catalogue actuel. |
+| `GET /api/v1/products/:id` | Un produit public, ou `404` si la référence est absente ou invisible. |
+
+Le produit expose `id`, `name`, `description`, `price` en FCFA, `categoryId`, `category` (libellé), `collection` (identifiant), `isNew`, `sizes`, `colors` et `image` (`assetKey`, `url`, `alt`). Une catégorie expose `id` et `name`. Une collection expose également `description`.
+
+Les requêtes avec paramètres imprévus ou identifiants mal formés renvoient `400`. Une origine non autorisée reçoit `403`. Une erreur PostgreSQL renvoie `503` avec `catalog_unavailable`. Chaque erreur HTTP renvoie un objet JSON avec un code `error`. La lecture du catalogue sert également à vérifier la santé de la connexion et des migrations.
+
+## Frontend local et test PostgreSQL
+
+À la racine du dépôt, renseigner `VITE_API_BASE_URL=http://localhost:3001` dans `.env.local`, lancer `npm ci` puis `npm run dev`. Autoriser l’origine exacte affichée par Vite dans `backend/.env`. Pour une prévisualisation Vercel, renseigner cette variable dans l’environnement **Preview** et inscrire l’origine de la prévisualisation dans `CORS_ORIGINS`.
+
+Le frontend utilise les données embarquées si l’URL est absente ou si la première réponse du catalogue est vide, indisponible ou invalide. Un catalogue distant valide et non vide devient la source des produits et des filtres. Le panier reprend le produit affiché au moment de l’ajout et affiche les montants en FCFA.
+
+`npm test` dans `backend/` vérifie le comportement HTTP. Pour exécuter également le test SQL, migrer une branche ou une base jetable vide, puis définir `TEST_DATABASE_URL` sur sa connexion directe avec droits d’écriture avant de lancer la suite. Les données d’essai sont ajoutées dans une transaction annulée à la fin du test.
+
+## Service de test Render
+
+Dans [Render](https://dashboard.render.com/web/new), créer un **Web Service** Free dédié à partir de la branche `codex/noura-catalog-backend` de `Uchiwa75567/noura-elegance`.
+
+| Champ | Valeur |
+| --- | --- |
+| Name | `noura-aicha-catalog-dev` |
+| Region | Frankfurt, comme le projet Neon de test |
+| Root Directory | `backend` |
+| Runtime | Node |
+| Build Command | `npm ci --include=dev && npm run build` |
+| Start Command | `npm start` |
+| Health Check Path | `/health` |
+| Auto-Deploy | Off |
+| Environment | `NODE_VERSION=24`, `NODE_ENV=production`, `DATABASE_URL` du rôle de lecture sur `dev-catalog`, `CORS_ORIGINS` avec les origines de test. |
+
+Déployer depuis la branche isolée. Appliquer d’abord `npm run migrate` sur `dev-catalog` depuis un environnement de confiance. Sur le plan Free, cette étape se fait avant le déploiement depuis le poste de travail, car la commande de pré-déploiement est réservée aux services éligibles. Vérifier ensuite `/health` et `/api/v1/catalog` sur l’URL du service.
+
+[Configuration Node.js sur Render](https://render.com/docs/node-version) · [Cycle de déploiement Render](https://render.com/docs/deploys) · [Connexions Neon](https://neon.com/docs/connect/connection-pooling)
+
+## Lots suivants
+
+- Réglages de boutique et de livraison avec validation et historique des changements.
+- Commandes et lignes de commande avec le prix FCFA figé côté serveur, les variantes, les statuts et l’idempotence. Les règles de livraison et le traitement des paiements devront faire l’objet de leur propre lot.
+- Administration authentifiée pour les réglages, le catalogue et la publication avec rôles, journal d’audit et opérations Cloudinary après validation des médias.

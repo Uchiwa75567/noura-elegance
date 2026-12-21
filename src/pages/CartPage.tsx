@@ -68,7 +68,7 @@ const CartPage = () => {
                           <X className="w-4 h-4" strokeWidth={1.5} />
                         </button>
                       </div>
-                      <p className="font-sans text-sm text-muted-foreground tabular-nums">{item.product.price},00 €</p>
+                      <p className="font-sans text-sm text-muted-foreground tabular-nums">{item.product.price.toLocaleString("fr-FR")} FCFA</p>
                     </div>
                     <div className="flex items-center gap-3">
                       <button
@@ -97,7 +97,7 @@ const CartPage = () => {
                 <div className="space-y-3 border-b border-border/50 pb-6 mb-6">
                   <div className="flex justify-between font-sans text-sm">
                     <span className="text-muted-foreground">{totalItems} article{totalItems > 1 ? "s" : ""}</span>
-                    <span className="tabular-nums">{totalPrice},00 €</span>
+                    <span className="tabular-nums">{totalPrice.toLocaleString("fr-FR")} FCFA</span>
                   </div>
                   <div className="flex justify-between font-sans text-sm">
                     <span className="text-muted-foreground">Livraison</span>
@@ -127,7 +127,7 @@ const CartPage = () => {
 
                 <div className="flex justify-between font-serif text-xl mb-6">
                   <span>Total</span>
-                  <span className="tabular-nums">{totalPrice},00 €</span>
+                  <span className="tabular-nums">{totalPrice.toLocaleString("fr-FR")} FCFA</span>
                 </div>
 
                 <motion.button

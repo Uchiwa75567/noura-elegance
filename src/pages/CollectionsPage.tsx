@@ -11,14 +11,14 @@ import pantalonLargeImage from "@/assets/pantalonlarge.jpg";
 import product3Image from "@/assets/product-3.jpg";
 import colMenJalabaImage from "@/assets/col-men-jalaba.jpg";
 import hommeModerneImage from "@/assets/homme_moderne.jpg";
-import { products, collections } from "@/data/products";
+import { useCatalog } from "@/hooks/use-catalog";
 import ProductCard from "@/components/ProductCard";
 
-const collectionImages: Record<string, string> = {
-  "femmes-voilees": collectionVeiledHero,
-  "femmes-modernes": collectionModernHero,
-  hommes: collectionMenHero,
-};
+const collectionImages = new Map([
+  ["femmes-voilees", collectionVeiledHero],
+  ["femmes-modernes", collectionModernHero],
+  ["hommes", collectionMenHero],
+]);
 
 const collectionProductImages: Record<string, string[]> = {
   "femmes-voilees": [modernBlazerCamelImage, collectionVeiledHero, abayaRoseImage],
@@ -27,6 +27,7 @@ const collectionProductImages: Record<string, string[]> = {
 };
 
 const CollectionsPage = () => {
+  const { products, collections, isRemote } = useCatalog();
   return (
     <div>
       {/* Hero */}
@@ -76,7 +77,7 @@ const CollectionsPage = () => {
                 >
                   <div className="relative aspect-[3/4] overflow-hidden rounded-sm">
                     <img
-                      src={collectionImages[col.id]}
+                      src={collectionImages.get(col.id) ?? colProducts[0]?.image ?? "/placeholder.svg"}
                       alt={col.name}
                       className="w-full h-full object-cover"
                       loading="lazy"
@@ -109,7 +110,7 @@ const CollectionsPage = () => {
                       key={product.id}
                       product={{
                         ...product,
-                        image: collectionProductImages[col.id]?.[index] ?? product.image,
+                        image: isRemote ? product.image : collectionProductImages[col.id]?.[index] ?? product.image,
                       }}
                     />
                   ))}
