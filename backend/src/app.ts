@@ -1,4 +1,4 @@
-import express from "express";
+import express, { type RequestHandler } from "express";
 import type { Pool } from "pg";
 import { parseOrderInput } from "./order-input.ts";
 import { saveOrder } from "./order-service.ts";
@@ -9,8 +9,11 @@ import { localAdminLogin } from "./local-login.ts";
 
 const productId = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-export function createApp(database: Pick<Pool, "query">, origins: ReadonlySet<string>, checkoutDatabase?: Pick<Pool, "query">, localAdminToken?: string, localAdminHash?: string) {
+export function createApp(database: Pick<Pool, "query">, origins: ReadonlySet<string>, checkoutDatabase?: Pick<Pool, "query">, localAdminToken?: string, localAdminHash?: string, managed?: { admin: Pick<Pool,'query'>; orders: Pick<Pool,'query'>; authorize: RequestHandler }) {
   const app = express();
+  const orderDatabase=managed?.orders??checkoutDatabase;
+  const adminDatabase=managed?.admin??checkoutDatabase;
+  const authorize=managed?.authorize??(checkoutDatabase&&localAdminToken?requireLocalAdmin(localAdminToken):undefined);
   app.disable("x-powered-by");
   app.set("query parser", "simple");
 
@@ -30,12 +33,12 @@ export function createApp(database: Pick<Pool, "query">, origins: ReadonlySet<st
 
   app.use("/api/v1", (req, res, next) => {
     if (req.method === "OPTIONS") {
-      const checkoutPreflight = checkoutDatabase && req.path === "/orders";
+      const checkoutPreflight = orderDatabase && req.path === "/orders";
       res.set("Access-Control-Allow-Methods", checkoutPreflight ? "POST, OPTIONS" : "GET, HEAD, OPTIONS");
       if (checkoutPreflight) res.set("Access-Control-Allow-Headers", "Content-Type");
       if (checkoutDatabase && localAdminToken && localAdminHash && req.path === "/admin/login") { res.set("Access-Control-Allow-Methods","POST, OPTIONS"); res.set("Access-Control-Allow-Headers","Content-Type"); }
-      if (checkoutDatabase && localAdminToken && (req.path === "/admin/orders" || req.path.startsWith("/admin/orders/"))) res.set("Access-Control-Allow-Headers", "Authorization");
-      if (checkoutDatabase && localAdminToken && (req.path === "/admin/catalog" || req.path.startsWith("/admin/catalog/") || req.path === "/admin/settings")) {
+      if (authorize && (req.path === "/admin/orders" || req.path.startsWith("/admin/orders/"))) res.set("Access-Control-Allow-Headers", "Authorization");
+      if (authorize && (req.path === "/admin/catalog" || req.path.startsWith("/admin/catalog/") || req.path === "/admin/settings")) {
         res.set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
         res.set("Access-Control-Allow-Headers", "Authorization, Content-Type");
       }
@@ -73,25 +76,25 @@ export function createApp(database: Pick<Pool, "query">, origins: ReadonlySet<st
     res.json(rows[0].product);
   });
 
-  if (checkoutDatabase) {
-    app.get("/api/v1/settings", readShopSettings(checkoutDatabase));
+  if (orderDatabase) {
+    app.get("/api/v1/settings", readShopSettings(managed?database:orderDatabase));
     app.post("/api/v1/orders", express.json({ limit: "12kb" }), async (req, res) => {
       res.set("Cache-Control", "no-store");
       if (!req.is("application/json")) return res.status(415).json({ error: "json_required" });
       const order = parseOrderInput(req.body);
       if (!order) return res.status(400).json({ error: "invalid_order" });
-      const receipt = await saveOrder(checkoutDatabase, order);
+      const receipt = await saveOrder(orderDatabase, order);
       if (!receipt) return res.status(409).json({ error: "order_not_accepted" });
       return res.status(201).json(receipt);
     });
   }
 
-  if (checkoutDatabase && localAdminToken) {
-    if (localAdminHash) app.post("/api/v1/admin/login", express.json({limit:"2kb"}), localAdminLogin(localAdminToken,localAdminHash));
-    app.get("/api/v1/admin/orders", requireLocalAdmin(localAdminToken), localOrderListing(checkoutDatabase));
-    app.get("/api/v1/admin/orders/:id", requireLocalAdmin(localAdminToken), localOrderDetail(checkoutDatabase));
-    app.put("/api/v1/admin/settings", requireLocalAdmin(localAdminToken), express.json({ limit: "8kb" }), writeShopSettings(checkoutDatabase));
-    app.use("/api/v1/admin/catalog", localCatalogAdministration(checkoutDatabase, localAdminToken));
+  if (checkoutDatabase && localAdminToken && localAdminHash) app.post("/api/v1/admin/login", express.json({limit:"2kb"}), localAdminLogin(localAdminToken,localAdminHash));
+  if (adminDatabase && authorize) {
+    app.get("/api/v1/admin/orders", authorize, localOrderListing(adminDatabase));
+    app.get("/api/v1/admin/orders/:id", authorize, localOrderDetail(adminDatabase));
+    app.put("/api/v1/admin/settings", authorize, express.json({ limit: "8kb" }), writeShopSettings(adminDatabase));
+    app.use("/api/v1/admin/catalog", localCatalogAdministration(adminDatabase, authorize, !managed));
   }
 
   app.use((_req, res) => {

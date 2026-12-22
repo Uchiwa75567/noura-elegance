@@ -4,7 +4,11 @@ import type { CartItem } from "@/context/CartContext";
 
 const api = import.meta.env.VITE_LOCAL_CHECKOUT_URL?.trim().replace(/\/+$/, "");
 export const localCheckoutEnabled = Boolean(import.meta.env.DEV && api && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(api));
-export const localCheckoutApi = localCheckoutEnabled ? api : undefined;
+const preprodApi=import.meta.env.VITE_PREPRODUCTION_API_URL?.trim().replace(/\/+$/,"");
+const authUrl=import.meta.env.VITE_NEON_AUTH_URL?.trim();
+export const managedAdminEnabled=Boolean(!localCheckoutEnabled&&import.meta.env.VITE_PREPRODUCTION_ENABLED==="1"&&preprodApi&&/^https:\/\/[^/]+$/.test(preprodApi)&&authUrl&&/^https:\/\/[^/]+\.neon\.tech\/.+\/auth$/.test(authUrl));
+export const checkoutEnabled=localCheckoutEnabled||managedAdminEnabled;
+export const localCheckoutApi = localCheckoutEnabled ? api : managedAdminEnabled?preprodApi:undefined;
 const schema = z.object({
   id: z.string().uuid(),
   subtotalFcfa: z.number().int().nonnegative(),
@@ -25,7 +29,7 @@ export function LocalCheckoutForm({ items, onSuccess }: {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!localCheckoutEnabled || lock.current) return;
+    if (!checkoutEnabled || lock.current) return;
     const form = new FormData(event.currentTarget);
     const body = {
       name: String(form.get("name") ?? "").trim(),
@@ -41,7 +45,7 @@ export function LocalCheckoutForm({ items, onSuccess }: {
     setError("");
     setBusy(true);
     try {
-      const response = await fetch(api + "/api/v1/orders", {
+      const response = await fetch(localCheckoutApi + "/api/v1/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...body, requestId: attempt.current.id }),

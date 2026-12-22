@@ -2,9 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { collections, products, type Product } from "@/data/products";
 import { photoUrls } from "@/data/photos";
-import { localCheckoutEnabled } from "@/components/LocalCheckoutForm";
+import { checkoutEnabled, localCheckoutApi } from "@/components/LocalCheckoutForm";
 
-const catalogUrl = import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/+$/, "");
+const catalogUrl = localCheckoutApi??import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/+$/, "");
 const id = z.string().max(64).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);
 const label = z.string().trim().min(1);
 const category = z.object({ id, name: label });
@@ -84,7 +84,7 @@ export function useCatalog() {
     staleTime: 60_000,
   });
 
-  if (localCheckoutEnabled && catalogUrl) {
+  if (checkoutEnabled && catalogUrl) {
     return data ? { ...data, isRemote: true } : { products: [], categories: [], collections: [], isRemote: true };
   }
   return data?.products.length ? { ...data, isRemote: true } : { ...localCatalog, isRemote: false };

@@ -14,14 +14,14 @@ function bodyObject(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
 
-export function localCatalogAdministration(database: Pick<Pool, "query">, token: string) {
+export function localCatalogAdministration(database: Pick<Pool, "query">, authorization: string | RequestHandler, allowLocalFixture=false) {
   const router = express.Router();
-  router.use(requireLocalAdmin(token));
+  router.use(typeof authorization === "string" ? requireLocalAdmin(authorization) : authorization);
   router.post("/photos", express.raw({type:["image/jpeg","image/png","image/webp"],limit:"5mb"}), async(req,res)=>{
     const bytes=req.body;const mime=req.get("content-type");if(!Buffer.isBuffer(bytes)||bytes.length<12){res.status(400).json({error:"invalid_image"});return;}
     const valid=mime==="image/jpeg"?bytes[0]===255&&bytes[1]===216&&bytes[2]===255:mime==="image/png"?bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):mime==="image/webp"?bytes.toString("ascii",0,4)==="RIFF"&&bytes.toString("ascii",8,12)==="WEBP":false;
     if(!valid){res.status(400).json({error:"invalid_image"});return;}
-    if(process.env.NODE_ENV!=="production"&&process.env.LOCAL_PHOTO_FIXTURE==="1"){res.json({url:"https://res.cloudinary.com/dlhosbgdy/image/upload/v1797814419/noura-aicha/photos/abayarose.jpg",simulated:true});return;}
+    if(allowLocalFixture&&process.env.NODE_ENV!=="production"&&process.env.LOCAL_PHOTO_FIXTURE==="1"){res.json({url:"https://res.cloudinary.com/dlhosbgdy/image/upload/v1797814419/noura-aicha/photos/abayarose.jpg",simulated:true});return;}
     const key=process.env.NOURA_CLOUDINARY_API_KEY, secret=process.env.NOURA_CLOUDINARY_API_SECRET; if(!key||!secret){res.status(503).json({error:"upload_unconfigured"});return;}
     const timestamp=Math.floor(Date.now()/1000).toString(), publicId="noura-aicha/photos/"+randomUUID(), params="public_id="+publicId+"&timestamp="+timestamp;
     const signature=createHash("sha1").update(params+secret).digest("hex");const form=new FormData();form.set("file",new Blob([new Uint8Array(bytes)],{type:mime}),"photo");form.set("api_key",key);form.set("public_id",publicId);form.set("timestamp",timestamp);form.set("signature",signature);

@@ -12,8 +12,9 @@ import ContactPage from "./pages/ContactPage";
 import CartPage from "./pages/CartPage";
 import SearchPage from "./pages/SearchPage";
 import NotFound from "./pages/NotFound";
-import LocalOrdersPage from "./pages/LocalOrdersPage";
-import { localCheckoutEnabled } from "./components/LocalCheckoutForm";
+import { lazy, Suspense } from "react";
+const LocalOrdersPage = lazy(()=>import("./pages/LocalOrdersPage"));
+import { checkoutEnabled } from "./components/LocalCheckoutForm";
 
 const queryClient = new QueryClient();
 
@@ -33,7 +34,7 @@ const App = () => (
               <Route path="/panier" element={<CartPage />} />
               <Route path="/recherche" element={<SearchPage />} />
             </Route>
-            {import.meta.env.DEV && localCheckoutEnabled && <Route path="/admin/*" element={<LocalOrdersPage />} />}
+            {checkoutEnabled && <Route path="/admin/*" element={<Suspense fallback={<main role="status" className="min-h-screen grid place-items-center">Chargement...</main>}><LocalOrdersPage /></Suspense>} />}
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>

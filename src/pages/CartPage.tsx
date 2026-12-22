@@ -4,7 +4,7 @@ import { Minus, Plus, X } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { toast } from "sonner";
 import { useState, type ComponentProps } from "react";
-import { LocalCheckoutForm, OrderReceipt, localCheckoutEnabled } from "@/components/LocalCheckoutForm";
+import { LocalCheckoutForm, OrderReceipt, checkoutEnabled } from "@/components/LocalCheckoutForm";
 
 const CartPage = () => {
   const { items, updateQuantity, removeItem, clearCart, totalPrice, totalItems } = useCart();
@@ -115,7 +115,7 @@ const CartPage = () => {
                   <span className="tabular-nums">{totalPrice.toLocaleString("fr-FR")} FCFA</span>
                 </div>
 
-                {localCheckoutEnabled ? <LocalCheckoutForm items={items} onSuccess={(result) => { setReceipt(result); clearCart(); }} /> : (
+                {checkoutEnabled ? <LocalCheckoutForm items={items} onSuccess={(result) => { setReceipt(result); clearCart(); }} /> : (
                 <motion.button
                   whileHover={{ y: -2 }}
                   whileTap={{ scale: 0.98 }}

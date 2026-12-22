@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { blankSettings, useShopSettings, days, type WeeklyHours, type ShopSettings } from "@/hooks/use-shop-settings";
 import { localCheckoutApi } from "@/components/LocalCheckoutForm";
+import {adminFetch} from "@/lib/managed-admin";
 
 const labels: Record<Exclude<keyof ShopSettings,"weeklyHours"|"hours">,string> = { email:"E-mail", phone:"Téléphone", address:"Adresse", instagram:"Instagram", tiktok:"TikTok", facebook:"Facebook", pinterest:"Pinterest" };
 export default function LocalShopSettings({ code }: { code: string }) {
@@ -19,7 +20,7 @@ export default function LocalShopSettings({ code }: { code: string }) {
     if (!localCheckoutApi || !code || busy) return;
     setBusy(true); setStatus("");
     try {
-      const response = await fetch(localCheckoutApi + "/api/v1/admin/settings", {
+      const response = await adminFetch(localCheckoutApi + "/api/v1/admin/settings", {
         method:"PUT", headers: { Authorization: "Bearer " + code, "Content-Type":"application/json" }, body:JSON.stringify(values),
         signal: AbortSignal.timeout(10000),
       });

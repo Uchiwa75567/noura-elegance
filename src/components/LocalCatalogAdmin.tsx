@@ -4,6 +4,7 @@ import { ArrowLeft, Pencil, Plus, Search, SlidersHorizontal, RefreshCw, Package,
 import { useNavigate, useLocation } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { localCheckoutApi } from "@/components/LocalCheckoutForm";
+import {adminFetch} from "@/lib/managed-admin";
 
 type Category = { id: string; name: string; position: number };
 type Collection = Category & { description: string };
@@ -50,13 +51,13 @@ export default function LocalCatalogAdmin({ accessCode, initialKind }: { accessC
     const headers = { Authorization: "Bearer " + code, "Content-Type": "application/json" };
     try {
       if (action) {
-        const reply = await fetch(base + action.path, { method: action.method, headers, body: action.body ? JSON.stringify(action.body) : undefined, signal: AbortSignal.timeout(10000) });
+        const reply = await adminFetch(base + action.path, { method: action.method, headers, body: action.body ? JSON.stringify(action.body) : undefined, signal: AbortSignal.timeout(10000) });
         if (reply.status === 401) { close(); setMessage("Code de test incorrect."); return; }
         if (reply.status === 409) { setMessage("Conflit : nom déjà utilisé ou catégorie/collection encore liée à un produit."); return; }
         if (reply.status === 400) { setMessage("Vérifie les champs, le prix et la référence de photo Cloudinary."); return; }
         if (!reply.ok) throw new Error("Request failed");
       }
-      const reply = await fetch(base, { headers, cache: "no-store", signal: AbortSignal.timeout(10000) });
+      const reply = await adminFetch(base, { headers, cache: "no-store", signal: AbortSignal.timeout(10000) });
       if (reply.status === 401) { close(); setMessage("Code de test incorrect."); return; }
       if (!reply.ok) throw new Error("Reload failed");
       const result = await reply.json() as Catalog;
@@ -76,7 +77,7 @@ export default function LocalCatalogAdmin({ accessCode, initialKind }: { accessC
     const data = new FormData(event.currentTarget);
     const key = trim(data, "id");
     let imageUrl=removed?null:product?.imageUrl??null; let simulated=false;
-    if(kind==="products"&&photo){setUploading(true);try{const response=await fetch(localCheckoutApi+"/api/v1/admin/catalog/photos",{method:"POST",headers:{Authorization:"Bearer "+code,"Content-Type":photo.type},body:photo,signal:AbortSignal.timeout(35000)});if(!response.ok)throw Error();const result=await response.json();imageUrl=result.url;simulated=result.simulated===true;}catch{setMessage("Téléversement refusé ou indisponible. Vérifiez la configuration Cloudinary et le fichier.");return;}finally{setUploading(false);}}
+    if(kind==="products"&&photo){setUploading(true);try{const response=await adminFetch(localCheckoutApi+"/api/v1/admin/catalog/photos",{method:"POST",headers:{Authorization:"Bearer "+code,"Content-Type":photo.type},body:photo,signal:AbortSignal.timeout(35000)});if(!response.ok)throw Error();const result=await response.json();imageUrl=result.url;simulated=result.simulated===true;}catch{setMessage("Téléversement refusé ou indisponible. Vérifiez la configuration Cloudinary et le fichier.");return;}finally{setUploading(false);}}
     if(kind==="products"&&data.has("published")&&!imageUrl){setMessage("Ajoutez une photo avant de publier le produit.");return;}
     const common = { name: trim(data, "name"), position: Number(trim(data, "position")) };
     const values = kind === "categories" ? common : kind === "collections" ? { ...common, description: trim(data, "description") } : {

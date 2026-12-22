@@ -6,7 +6,9 @@ import { z } from "zod";
 import { photoUrls } from "@/data/photos";
 import LocalCatalogAdmin from "@/components/LocalCatalogAdmin";
 import LocalShopSettings from "@/components/LocalShopSettings";
-import { localCheckoutApi } from "@/components/LocalCheckoutForm";
+import { localCheckoutApi, managedAdminEnabled } from "@/components/LocalCheckoutForm";
+import {adminFetch, managedSession, managedSignIn,managedSignOut} from "@/lib/managed-admin";
+import AdminAccountHelp from "@/components/AdminAccountHelp";
 
 const orderShape = z.object({
   id: z.string().uuid(), createdAt: z.string().datetime(), customerName: z.string(), phone: z.string(),
@@ -44,25 +46,27 @@ export default function LocalOrdersPage(){
  const detail=location.pathname.match(/^\/admin\/commandes\/([^/]+)\/?$/)?.[1]??null;
  const [selected,setSelected]=useState<Order|null>(null); const [detailStatus,setDetailStatus]=useState("loading");
  const [versionWarning,setVersionWarning]=useState(false); const [detailRevision,setDetailRevision]=useState(0);
- useEffect(()=>{if(!code||!localCheckoutApi)return;const abort=new AbortController();fetch(localCheckoutApi+"/health",{cache:"no-store",signal:abort.signal}).then(r=>r.ok?r.json():null).then(h=>{if(!abort.signal.aborted)setVersionWarning(h?.localDemoVersion!==2);}).catch(()=>{if(!abort.signal.aborted)setVersionWarning(true);});return()=>abort.abort();},[code]);
+ useEffect(()=>{if(managedAdminEnabled||!code||!localCheckoutApi)return;const abort=new AbortController();fetch(localCheckoutApi+"/health",{cache:"no-store",signal:abort.signal}).then(r=>r.ok?r.json():null).then(h=>{if(!abort.signal.aborted)setVersionWarning(h?.localDemoVersion!==2);}).catch(()=>{if(!abort.signal.aborted)setVersionWarning(true);});return()=>abort.abort();},[code]);
  useEffect(()=>{if(!code||!detail||!localCheckoutApi)return; const abort=new AbortController();setSelected(null);setDetailStatus("loading");
- fetch(localCheckoutApi+"/api/v1/admin/orders/"+encodeURIComponent(detail),{headers:{Authorization:"Bearer "+code},cache:"no-store",signal:abort.signal}).then(async r=>{if(r.status===404){setDetailStatus("missing");return;} if(!r.ok)throw Error();setSelected(orderShape.parse((await r.json()).order));setDetailStatus("ready");}).catch(()=>{if(!abort.signal.aborted)setDetailStatus("error");});return()=>abort.abort();},[code,detail,detailRevision]);
+ adminFetch(localCheckoutApi+"/api/v1/admin/orders/"+encodeURIComponent(detail),{headers:{Authorization:"Bearer "+code},cache:"no-store",signal:abort.signal}).then(async r=>{if(r.status===404){setDetailStatus("missing");return;} if(!r.ok)throw Error();setSelected(orderShape.parse((await r.json()).order));setDetailStatus("ready");}).catch(()=>{if(!abort.signal.aborted)setDetailStatus("error");});return()=>abort.abort();},[code,detail,detailRevision]);
  const [filter,setFilter]=useState("");
  async function reload(secret:string){
    if(!localCheckoutApi||busy)return;
    setBusy(true);setError("");
    try {
      const options={headers:{Authorization:"Bearer "+secret},cache:"no-store" as const,signal:AbortSignal.timeout(10000)};
-     const [a,b]=await Promise.all([fetch(localCheckoutApi+"/api/v1/admin/orders",options),fetch(localCheckoutApi+"/api/v1/admin/catalog",options)]);
-     if(a.status===401||b.status===401){setCode("");setList(null);setCatalog(null);setError("Session de démonstration invalide.");return;}
+     const [a,b]=await Promise.all([adminFetch(localCheckoutApi+"/api/v1/admin/orders",options),adminFetch(localCheckoutApi+"/api/v1/admin/catalog",options)]);
+     if([401,403].includes(a.status)||[401,403].includes(b.status)){setCode("");setList(null);setCatalog(null);setError(managedAdminEnabled?"Session expirée ou compte non autorisé.":"Session de démonstration invalide.");return;}
      if(!a.ok||!b.ok)throw Error("Read failed");
      setList(orders.parse(await a.json()).orders);setCatalog(catalogShape.parse(await b.json()));setCode(secret);
    }catch{setError("Impossible de charger les données locales.");}finally{setBusy(false);}
  }
+ useEffect(()=>{if(managedAdminEnabled)void managedSession().then(ok=>{if(ok)void reload("managed");}).catch(()=>{});},[]);
  async function enter(event:FormEvent<HTMLFormElement>){
    event.preventDefault(); if(!localCheckoutApi||busy)return;
    const form=event.currentTarget; const data=new FormData(form);setBusy(true);setError("");
    try{
+     if(managedAdminEnabled){const ok=await managedSignIn(String(data.get("email")??""),String(data.get("password")??""));form.reset();setShowPassword(false);if(!ok){setError("Adresse e-mail ou mot de passe incorrect, ou adresse non vérifiée.");return;}await reload("managed");return;}
      const response=await fetch(localCheckoutApi+"/api/v1/admin/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:String(data.get("email")??""),password:String(data.get("password")??"")}),signal:AbortSignal.timeout(10000)});
      form.reset();setShowPassword(false);
      if(response.status===401){setError("Adresse e-mail ou mot de passe incorrect.");return;}
@@ -72,7 +76,7 @@ export default function LocalOrdersPage(){
      await reload(result.token);
    }catch{setError("Impossible de contacter le serveur de connexion.");}finally{setBusy(false);}
  }
- function close(){setCode("");setList(null);setCatalog(null);navigate("/admin");setError("");}
+ async function close(){if(managedAdminEnabled){setBusy(true);try{await managedSignOut();}catch{setError("Déconnexion non confirmée. Réessayez.");setBusy(false);return;}setBusy(false);}setCode("");setList(null);setCatalog(null);navigate("/admin");setError("");}
  if(!code||!list||!catalog)return <main className="min-h-screen bg-[#f7f3ed] grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
    <section className="relative hidden lg:flex overflow-hidden min-h-screen items-end text-white">
      <img src={photoUrls["col-veiled-hero.jpg"]} alt="" className="absolute inset-0 w-full h-full object-cover"/>
@@ -92,7 +96,8 @@ export default function LocalOrdersPage(){
          {error&&<p role="alert" className="rounded-lg bg-[#fff0eb] px-3 py-2 text-sm text-[#9b4838]">{error}</p>}
          <button disabled={busy} className="w-full rounded-lg bg-[#6e4937] hover:bg-[#533628] py-3.5 text-white font-medium flex justify-center items-center gap-2 transition-colors disabled:opacity-70">{busy?"Connexion…":"Se connecter"}<ArrowRight size={17}/></button>
        </form>
-       <p className="mt-8 text-xs leading-relaxed text-[#89786a]">Espace de démonstration. Utilisez uniquement les identifiants fictifs affichés dans le terminal au lancement.</p>
+       {managedAdminEnabled&&<AdminAccountHelp/>}
+       <p className="mt-8 text-xs leading-relaxed text-[#89786a]">{managedAdminEnabled?"Espace privé. Utilisez uniquement votre compte administrateur autorisé.":"Espace de démonstration. Utilisez uniquement les identifiants fictifs affichés dans le terminal au lancement."}</p>
        <a href="/boutique" className="inline-flex items-center gap-2 text-sm text-[#895943] mt-8">Retour à la boutique <ArrowUpRight size={15}/></a>
      </div>
    </section>
@@ -125,7 +130,7 @@ export default function LocalOrdersPage(){
    <aside className="na-sidebar">
      <div className="na-brand"><img className="na-brand-logo" src="/logo-noura.png" alt="Noura"/><div><strong>Administration</strong><small>AÏCHA BOUTIQUE</small></div></div>
      <p className="na-nav-label">GESTION</p><nav aria-label="Navigation admin" className="na-nav">{sections.map(({key,label,icon:Icon})=><button key={key} type="button" onClick={()=>change(key)} aria-current={tab===key?"page":undefined}><Icon size={19} strokeWidth={1.7}/><span>{label}</span>{tab===key&&<span className="na-nav-dot"/>}</button>)}</nav>
-     <div className="na-sidebar-bottom"><div className="na-demo"><i/> Démonstration locale</div><a href="/boutique" target="_blank" rel="noreferrer" className="na-side-link"><ArrowUpRight size={17}/> Voir la boutique</a><button onClick={close} disabled={busy} className="na-side-link"><LogOut size={17}/> Déconnexion</button></div>
+     <div className="na-sidebar-bottom"><div className="na-demo"><i/> {managedAdminEnabled?"Préproduction privée":"Démonstration locale"}</div><a href="/boutique" target="_blank" rel="noreferrer" className="na-side-link"><ArrowUpRight size={17}/> Voir la boutique</a><button onClick={close} disabled={busy} className="na-side-link"><LogOut size={17}/> Déconnexion</button></div>
    </aside>
    <main className="na-main">
     <header className="na-topline"><span>Administration <ChevronRight size={13}/> {sections.find(s=>s.key===tab)?.label}</span><span className="na-top-date"><CalendarDays size={15}/> {today.toLocaleDateString("fr-FR",{day:"numeric",month:"long",year:"numeric"})}</span><span className="na-profile" aria-label="Administrateur">NA</span></header>
@@ -145,7 +150,7 @@ export default function LocalOrdersPage(){
     {detail?<section className="na-order-detail"><Link to="/admin/commandes" className="na-text-button"><ArrowLeft size={17}/>Retour aux commandes</Link>{detailStatus==="loading"?<div className="na-panel na-empty" role="status"><RefreshCw className="animate-spin"/> Chargement de la commande…</div>:!selected?<div className="na-panel na-empty"><h2>{detailStatus==="missing"?"Commande introuvable":"Impossible de charger la commande"}</h2><p>{detailStatus==="missing"?"Revenez à la liste des commandes.":"Vérifiez que vous utilisez le nouveau lien Admin de votre démonstration."}</p></div>:<><div className="na-panel na-detail-heading"><div><p className="na-kicker">Commande #{selected.id.slice(0,8)}</p><h2>Commande de {selected.customerName}</h2><p>{fmtDate(selected.createdAt)} · {new Date(selected.createdAt).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})}</p><small className="break-all">Référence : {selected.id}</small></div>{statusBadge(selected)}</div><div className="na-detail-grid"><div className="na-panel na-detail-items"><div className="na-panel-heading"><div><p className="na-kicker">Contenu</p><h2>Articles commandés</h2><p>{selected.items.reduce((n,i)=>n+i.quantity,0)} article(s)</p></div></div>{selected.items.map(i=><div className="na-order-item" key={i.id}>{i.photo?<img src={i.photo} alt=""/>:<span className="na-photo-placeholder"><Package size={20}/></span>}<div><strong>{i.name}</strong><small>{i.quantity} × {fcfa(i.unitPriceFcfa)}</small></div><strong>{fcfa(i.quantity*i.unitPriceFcfa)}</strong></div>)}<div className="na-order-total"><div><span>Sous-total</span><strong>{fcfa(selected.subtotalFcfa)}</strong></div><div><span>Frais de livraison</span><strong>{selected.deliveryFeeFcfa==null?(selected.fulfillment==="pickup"?"0 FCFA":"À confirmer"):fcfa(selected.deliveryFeeFcfa)}</strong></div><div><span>Total</span><strong>{selected.totalFcfa===null?fcfa(selected.subtotalFcfa)+" + frais":fcfa(selected.totalFcfa)}</strong></div></div></div><div className="na-detail-meta"><div className="na-panel"><h3><Users size={18}/> Client</h3><p>{selected.customerName}</p><small>{selected.phone}</small></div><div className="na-panel"><h3><Package size={18}/> Réception</h3><p>{selected.fulfillment==="pickup"?"Retrait en boutique":"Livraison"}</p><small>{selected.fulfillment==="pickup"?"Lieu et consignes à confirmer":selected.deliveryAddress??"Adresse non renseignée"}</small></div><div className="na-panel"><h3><Wallet size={18}/> Paiement</h3><p>{selected.paymentMethod==="cash"?"Espèces":"Mobile Money"}</p><small>{paymentLabels[selected.paymentStatus]}</small></div></div></div></>}</section>:tab==="orders"&&ordersView(visible)}
     {!detail&&(tab==="products"||tab==="categories"||tab==="collections")&&<LocalCatalogAdmin key={tab} accessCode={code} initialKind={tab}/>}
     {!detail&&tab==="settings"&&<LocalShopSettings code={code}/>}
-    <footer className="na-admin-footer"><span>Noura Aïcha • Administration</span><span>Démonstration locale · Aucun paiement réel</span></footer>
+    <footer className="na-admin-footer"><span>Noura Aïcha • Administration</span><span>{managedAdminEnabled?"Préproduction · Aucun paiement réel":"Démonstration locale · Aucun paiement réel"}</span></footer>
    </main>
  </div>
 }
