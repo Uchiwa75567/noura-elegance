@@ -104,3 +104,15 @@ Pour le test HTTP réel, démarrez un PostgreSQL local vide et jetable, puis fou
 Pour consulter ces commandes fictives, configurez aussi `LOCAL_ADMIN_TEST_TOKEN` dans le processus API : une valeur aléatoire base64url de 43 caractères (32 octets). Saisissez-la directement dans `/admin` du frontend de développement ; ne la mettez ni dans Git ni dans `VITE_*`. Elle n'est pas conservée par le navigateur. Cet écran de test n'est pas un compte propriétaire ni une méthode de connexion à déployer.
 
 Dans ce même environnement local, /admin propose la gestion du catalogue : catégories et collections (suppression seulement si inutilisées), produits (retrait sans effacer les références), prix en FCFA et URL de photo du dossier Cloudinary Noura. Les routes protégées /api/v1/admin/catalog ne sont pas disponibles sur le serveur public. Le code de test reste en mémoire du formulaire jusqu’à sa fermeture ; aucun téléversement ou suppression Cloudinary ne se fait par ces routes.
+
+## Démonstration locale interactive
+
+Depuis la racine de cette copie de travail, avec Docker Desktop lancé et les dépendances déjà installées :
+
+```powershell
+node local-browser-check.mjs --demo
+````
+
+Ce script compile l'API, crée une base PostgreSQL jetable, applique les migrations 001–004 et ajoute un hijab fictif à 2 000 FCFA. Il affiche les URL locales de la boutique, du panier et de l'admin (ports libres choisis automatiquement), ainsi qu'un code temporaire. Gardez le code dans votre terminal, ne le partagez pas. Les commandes et paiements restent fictifs. Appuyez sur Entrée pour arrêter les deux serveurs et supprimer la base de démo. Ne saisissez pas de données de vrais clients. Aucun accès distant ni compte administrateur de production n'est créé.
+
+Pour vérifier le démarrage sans afficher le code : `node local-browser-check.mjs --check-demo`. Pour rejouer le test navigateur mobile automatique : `node local-browser-check.mjs`. Les essais passent sur Edge et PostgreSQL 16 local ; la démonstration nécessite Docker Desktop.

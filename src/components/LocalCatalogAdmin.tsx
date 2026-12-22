@@ -89,7 +89,7 @@ export default function LocalCatalogAdmin() {
         {(["categories", "collections", "products"] as const).map((value) => <button key={value} type="button" aria-pressed={kind === value} onClick={() => { setKind(value); setSelected(""); }} className={kind === value ? button : "rounded border px-3 py-2"}>{({ categories: "Catégories", collections: "Collections", products: "Produits" })[value]}</button>)}
       </div>
       <label className="flex flex-col gap-1">Sélection
-        <select className={field} value={selected} onChange={(event) => setSelected(event.target.value)}><option value="">Créer une nouvelle entrée</option>{catalog[kind].map((item) => <option key={item.id} value={item.id}>{item.name} ({item.id})</option>)}</select>
+        <select aria-label="Sélection" className={field} value={selected} onChange={(event) => setSelected(event.target.value)}><option value="">Créer une nouvelle entrée</option>{catalog[kind].map((item) => <option key={item.id} value={item.id}>{item.name} ({item.id})</option>)}</select>
       </label>
       <form key={kind + ":" + selected} className="grid gap-3 rounded border p-4 sm:grid-cols-2" onSubmit={save}>
         <label className="flex flex-col gap-1">Identifiant<input name="id" className={field} maxLength={64} pattern="[a-z0-9]+(-[a-z0-9]+)*" required defaultValue={entry?.id} readOnly={!!entry} /></label>

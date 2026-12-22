@@ -16,6 +16,7 @@ const port = async () => new Promise((resolve,reject)=>{const s=createServer();s
 async function ready(url) { for(let i=0;i<80;i++){try{if((await fetch(url)).ok)return;}catch{} await sleep(250);}throw Error("Local server unavailable"); }
 let browser, db, apiProcess, viteProcess, started=false;
 try {
+  execFileSync(process.execPath,["backend/node_modules/typescript/bin/tsc","--project","backend/tsconfig.json"],{cwd:root,windowsHide:true,stdio:"ignore"});
   runDocker(["run","--rm","-d","--name",name,"-e","POSTGRES_PASSWORD="+pass,"-e","POSTGRES_DB=noura_test","-p","127.0.0.1::5432","postgres:16"]);started=true;
   let pgPort = runDocker(["port",name,"5432/tcp"]).split(":").pop();
   const connection = "postgresql://postgres:"+pass+"@127.0.0.1:"+pgPort+"/noura_test";
@@ -32,6 +33,33 @@ try {
   await put("catalog/categories/test-hijab",{name:"Hijabs de test",position:0});
   await put("catalog/collections/test-collection",{name:"Collection de test",description:"Fictive",position:0});
   await put("catalog/products/hijab-test",{name:"Hijab de test",description:"Fictif",categoryId:"test-hijab",collectionId:"test-collection",priceFcfa:2000,sizes:["unique"],colors:["ocre"],isNew:false,position:0,published:true,imageUrl:"https://res.cloudinary.com/dlhosbgdy/image/upload/v1797814419/noura-aicha/photos/abayarose.jpg"});
+  const demoMode=process.argv.includes("--demo"), checkDemo=process.argv.includes("--check-demo");
+  if(demoMode || checkDemo){
+    // Same isolated fixture as the browser test. Never use a real DB or known account.
+    const catalog=await (await fetch(api+"/api/v1/catalog")).json();
+    assert.equal(catalog.products.length,1);
+    assert.equal(catalog.products[0].price,2000);
+    assert.equal((await fetch(api+"/api/v1/admin/orders")).status,401);
+    assert.equal((await fetch(api+"/api/v1/admin/orders",{headers})).status,200);
+    console.log("Démonstration prête : données fictives, aucun paiement, uniquement sur ce PC.");
+    console.log("Boutique : "+front+"/boutique");
+    console.log("Panier   : "+front+"/panier");
+    console.log("Admin    : "+front+"/admin");
+    if(demoMode){
+      if(!process.stdin.isTTY) throw Error("Lancez la démo depuis votre propre terminal interactif.");
+      console.log("Code administrateur temporaire (valable jusqu'à fermeture) : "+token);
+      console.log("Gardez ce code privé. Appuyez sur Entrée pour arrêter et supprimer la base fictive.");
+      const {createInterface}=await import("node:readline/promises");
+      const input=createInterface({input:process.stdin,output:process.stdout});
+      try{
+        await new Promise(resolve=>{
+          input.once("line",resolve);
+          input.once("SIGINT",resolve);
+          input.once("close",resolve);
+        });
+      } finally {input.close();}
+    }
+  } else {
   browser=await chromium.launch({channel:"msedge",headless:true});
   const context=await browser.newContext({viewport:{width:390,height:844}});
   await context.route("**/*",route=>{const u=new URL(route.request().url());return ["127.0.0.1","res.cloudinary.com"].includes(u.hostname)?route.continue():route.abort();});
@@ -78,9 +106,39 @@ try {
   await page.getByText("Adresse test navigateur",{exact:true}).first().waitFor();
   assert.ok(await page.getByText("Adresse test navigateur",{exact:true}).count() >= 2);
   console.log("OK admin commandes, réglages affichés Contact et footer.");
+  await page.goto(front+"/admin");
+  await page.locator("section").filter({has:page.getByRole("heading",{name:"Catalogue · gestion locale"})}).locator("input[type=password]").fill(token);
+  await page.getByRole("button",{name:"Charger le catalogue"}).click();
+  await page.getByRole("button",{name:"Produits",exact:true}).click();
+  await page.getByLabel("Sélection",{exact:true}).selectOption("hijab-test");
+  await page.locator("input[name=priceFcfa]").fill("3200");
+  await page.getByRole("button",{name:"Enregistrer",exact:true}).click();
+  await page.getByText("Modification enregistrée dans la base locale.").waitFor();
+  await page.goto(front+"/boutique");
+  await page.getByRole("heading",{name:"Hijab de test",exact:true}).waitFor();
+  assert.match(await page.getByText(/3\s*200 FCFA/).first().innerText(), /3\s*200 FCFA/);
+  const img=page.getByRole("img",{name:"Hijab de test",exact:true});
+  try { await img.scrollIntoViewIfNeeded(); await page.waitForFunction(()=>Array.from(document.images).some(i=>i.alt==="Hijab de test"&&i.complete&&i.naturalWidth>0),{},{timeout:10000});console.log("OK photo Cloudinary: chargement réel vérifié."); } catch { console.log("Photo Cloudinary: URL correcte, chargement réel non confirmé."); }
+  await page.goto(front+"/admin");
+  await page.locator("section").filter({has:page.getByRole("heading",{name:"Catalogue · gestion locale"})}).locator("input[type=password]").fill(token);
+  await page.getByRole("button",{name:"Charger le catalogue"}).click();
+  await page.getByRole("button",{name:"Produits",exact:true}).click();
+  await page.getByLabel("Sélection",{exact:true}).selectOption("hijab-test");
+  page.once("dialog", dialog=>dialog.accept());
+  await page.getByRole("button",{name:"Retirer",exact:true}).click();
+  await page.getByText("Modification enregistrée dans la base locale.").waitFor();
+  await page.goto(front+"/boutique");
+  await page.getByText("Aucun article trouvé.").waitFor();
+  assert.equal(await page.getByRole("heading",{name:"Hijab de test",exact:true}).count(),0);
+  const removed=await (await fetch(api+"/api/v1/catalog")).json();
+  assert.equal(removed.products.length,0);
+  console.log("OK admin catalogue navigateur: prix modifié, retrait et boutique vide sans fallback.");
+
   const {rows}=await db.query("SELECT payment_status,order_status,total_fcfa FROM checkout.orders ORDER BY created_at");
   assert.equal(rows.length,2);assert.ok(rows.every(r=>r.payment_status==="pending"&&r.order_status==="pending_confirmation"));assert.equal(rows[0].total_fcfa,4000);assert.equal(rows[1].total_fcfa,null);
   console.log("OK PostgreSQL: exactement deux commandes fictives en attente.");
+  }
+
 } finally {
   await browser?.close().catch(()=>{});
   apiProcess?.kill();viteProcess?.kill();
