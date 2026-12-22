@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { localCheckoutApi } from "@/components/LocalCheckoutForm";
 
 type Category = { id: string; name: string; position: number };
@@ -16,6 +17,7 @@ const trim = (data: FormData, key: string) => String(data.get(key) ?? "").trim()
 const words = (data: FormData, key: string) => trim(data, key).split(",").map((x) => x.trim()).filter(Boolean);
 
 export default function LocalCatalogAdmin() {
+  const queryClient = useQueryClient();
   const [catalog, setCatalog] = useState<Catalog>(empty);
   const [loaded, setLoaded] = useState(false);
   const [code, setCode] = useState("");
@@ -50,6 +52,7 @@ export default function LocalCatalogAdmin() {
       const result = await reply.json() as Catalog;
       if (!Array.isArray(result.categories) || !Array.isArray(result.collections) || !Array.isArray(result.products)) throw new Error("Invalid catalog");
       setCatalog(result); setLoaded(true);
+      if (action) await queryClient.invalidateQueries({ queryKey: ["catalog"] });
       setMessage(action ? "Modification enregistrée dans la base locale." : "Catalogue local chargé.");
     } catch {
       setMessage("Impossible de confirmer la modification. Recharge le catalogue avant de réessayer.");
