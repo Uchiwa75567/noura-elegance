@@ -85,7 +85,7 @@ export function useCatalog() {
   });
 
   if (localCheckoutEnabled && catalogUrl) {
-    return data ? { ...data, isRemote: true } : { products: [], categories: [], collections: [], isRemote: false };
+    return data ? { ...data, isRemote: true } : { products: [], categories: [], collections: [], isRemote: true };
   }
   return data?.products.length ? { ...data, isRemote: true } : { ...localCatalog, isRemote: false };
 }
