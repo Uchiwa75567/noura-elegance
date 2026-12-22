@@ -5,17 +5,23 @@ import type { Pool } from "pg";
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 export const validLocalAdminToken = (value: string) => tokenPattern.test(value);
 
-export function localOrderListing(database: Pick<Pool, "query">, token: string): RequestHandler {
+export function requireLocalAdmin(token: string): RequestHandler {
   if (!validLocalAdminToken(token)) throw new Error("Invalid local administrator token format.");
   const expected = Buffer.from(token, "ascii");
 
-  return async (req, res) => {
+  return (req, res, next) => {
     res.set("Cache-Control", "no-store");
     const presented = req.get("authorization")?.match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];
     if (!presented || !timingSafeEqual(expected, Buffer.from(presented, "ascii"))) {
       res.status(401).json({ error: "unauthorized" });
       return;
     }
+    next();
+  };
+}
+
+export function localOrderListing(database: Pick<Pool, "query">): RequestHandler {
+  return async (_req, res) => {
     const { rows } = await database.query(`
       SELECT id, created_at AS "createdAt", customer_name AS "customerName",
              customer_phone AS "phone", fulfillment, delivery_address AS "deliveryAddress",

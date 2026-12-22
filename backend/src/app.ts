@@ -2,7 +2,8 @@ import express from "express";
 import type { Pool } from "pg";
 import { parseOrderInput } from "./order-input.ts";
 import { saveOrder } from "./order-service.ts";
-import { localOrderListing } from "./local-admin.ts";
+import { localOrderListing, requireLocalAdmin } from "./local-admin.ts";
+import { localCatalogAdministration } from "./catalog-admin.ts";
 
 const productId = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
@@ -31,6 +32,10 @@ export function createApp(database: Pick<Pool, "query">, origins: ReadonlySet<st
       res.set("Access-Control-Allow-Methods", checkoutPreflight ? "POST, OPTIONS" : "GET, HEAD, OPTIONS");
       if (checkoutPreflight) res.set("Access-Control-Allow-Headers", "Content-Type");
       if (checkoutDatabase && localAdminToken && req.path === "/admin/orders") res.set("Access-Control-Allow-Headers", "Authorization");
+      if (checkoutDatabase && localAdminToken && (req.path === "/admin/catalog" || req.path.startsWith("/admin/catalog/"))) {
+        res.set("Access-Control-Allow-Methods", "GET, PUT, DELETE, OPTIONS");
+        res.set("Access-Control-Allow-Headers", "Authorization, Content-Type");
+      }
       return res.sendStatus(204);
     }
     if (Object.keys(req.query).length > 0) {
@@ -78,7 +83,8 @@ export function createApp(database: Pick<Pool, "query">, origins: ReadonlySet<st
   }
 
   if (checkoutDatabase && localAdminToken) {
-    app.get("/api/v1/admin/orders", localOrderListing(checkoutDatabase, localAdminToken));
+    app.get("/api/v1/admin/orders", requireLocalAdmin(localAdminToken), localOrderListing(checkoutDatabase));
+    app.use("/api/v1/admin/catalog", localCatalogAdministration(checkoutDatabase, localAdminToken));
   }
 
   app.use((_req, res) => {

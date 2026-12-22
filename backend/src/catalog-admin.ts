@@ -1,0 +1,99 @@
+import express, { type RequestHandler } from "express";
+import type { Pool } from "pg";
+import { requireLocalAdmin } from "./local-admin.ts";
+
+const text = (value: unknown, max: number) => typeof value === "string" && value.trim().length > 0 && value.trim().length <= max ? value.trim() : null;
+const id = (value: unknown) => typeof value === "string" && value.length <= 64 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(value) ? value : null;
+const position = (value: unknown) => typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 100000 ? value : null;
+const price = (value: unknown) => typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 100000000 ? value : null;
+const tags = (value: unknown) => Array.isArray(value) && value.length > 0 && value.length <= 20 && value.every((v) => text(v, 60) !== null) ? [...new Set(value.map((v) => String(v).trim()))] : null;
+export const cloudinaryPhoto = (value: unknown) => typeof value === "string" && value.length <= 512 && /^https:\/\/res\.cloudinary\.com\/dlhosbgdy\/image\/upload\/(?:v\d+\/)?noura-aicha\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*\.(?:jpg|jpeg|png|webp|avif)$/.test(value) ? value : null;
+
+function bodyObject(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+}
+
+export function localCatalogAdministration(database: Pick<Pool, "query">, token: string) {
+  const router = express.Router();
+  router.use(requireLocalAdmin(token));
+  router.use(express.json({ limit: "16kb" }));
+  router.get("/", async (_req, res) => {
+    const { rows } = await database.query(`
+      SELECT
+        COALESCE((SELECT jsonb_agg(to_jsonb(c) ORDER BY position,id) FROM (SELECT * FROM catalog.categories ORDER BY position,id LIMIT 100) c),'[]') AS categories,
+        COALESCE((SELECT jsonb_agg(to_jsonb(c) ORDER BY position,id) FROM (SELECT * FROM catalog.collections ORDER BY position,id LIMIT 100) c),'[]') AS collections,
+        COALESCE((SELECT jsonb_agg(to_jsonb(p) ORDER BY position,id) FROM (
+          SELECT p.id,p.name,p.description,p.category_id AS "categoryId",p.collection_id AS "collectionId",
+            p.price_fcfa AS "priceFcfa",p.sizes,p.colors,p.is_new AS "isNew",p.position,
+            p.published_at IS NOT NULL AS published,
+            (SELECT url FROM catalog.product_images WHERE product_id=p.id AND position=0) AS "imageUrl"
+          FROM catalog.products p ORDER BY position,id LIMIT 100
+        ) p),'[]') AS products
+    `);
+    res.json(rows[0]);
+  });
+  const jsonOnly: RequestHandler = (req, res, next) => {
+    if (!req.is("application/json")) { res.status(415).json({ error: "json_required" }); return; }
+    next();
+  };
+  for (const kind of ["categories", "collections"] as const) {
+    router.put("/" + kind + "/:id", jsonOnly, async (req, res) => {
+      const key = id(req.params.id), b = bodyObject(req.body), name = text(b.name, 120), pos = position(b.position);
+      const description = kind === "collections" ? text(b.description, 1000) : null;
+      if (!key || !name || pos === null || (kind === "collections" && !description)) { res.status(400).json({ error: "invalid_entry" }); return; }
+      if (kind === "categories") {
+        await database.query("INSERT INTO catalog.categories(id,name,position) VALUES ($1,$2,$3) ON CONFLICT(id) DO UPDATE SET name=excluded.name,position=excluded.position", [key, name, pos]);
+      } else {
+        await database.query("INSERT INTO catalog.collections(id,name,description,position) VALUES ($1,$2,$3,$4) ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description,position=excluded.position", [key, name, description, pos]);
+      }
+      res.json({ id: key });
+    });
+    router.delete("/" + kind + "/:id", async (req, res) => {
+      const key = id(req.params.id);
+      if (!key) { res.status(400).json({ error: "invalid_entry" }); return; }
+      const result = await database.query(kind === "categories" ? "DELETE FROM catalog.categories WHERE id=$1 RETURNING id" : "DELETE FROM catalog.collections WHERE id=$1 RETURNING id", [key]);
+      if (!result.rows.length) { res.status(404).json({ error: "not_found" }); return; }
+      res.json({ id: key });
+    });
+  }
+  router.put("/products/:id", jsonOnly, async (req, res) => {
+    const key = id(req.params.id), b = bodyObject(req.body);
+    const name = text(b.name, 120), description = text(b.description, 2000), category = id(b.categoryId), collection = id(b.collectionId);
+    const amount = b.priceFcfa === null ? null : price(b.priceFcfa);
+    const sizes = tags(b.sizes), colors = tags(b.colors), pos = position(b.position), image = cloudinaryPhoto(b.imageUrl);
+    if (!key || !name || !description || !category || !collection || !sizes || !colors || pos === null || !image ||
+        typeof b.published !== "boolean" || typeof b.isNew !== "boolean" || (b.priceFcfa !== null && amount === null) || (b.published && amount === null)) {
+      res.status(400).json({ error: "invalid_product" }); return;
+    }
+    // One statement atomically updates the product and its primary photo.
+    await database.query(`
+      WITH changed AS (
+        INSERT INTO catalog.products(id,name,description,category_id,collection_id,price_fcfa,sizes,colors,is_new,position,published_at)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CASE WHEN $11::boolean THEN now() ELSE NULL END)
+        ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description,category_id=excluded.category_id,
+          collection_id=excluded.collection_id,price_fcfa=excluded.price_fcfa,sizes=excluded.sizes,colors=excluded.colors,
+          is_new=excluded.is_new,position=excluded.position,published_at=excluded.published_at
+        RETURNING id
+      )
+      INSERT INTO catalog.product_images(product_id,position,url,alt_text)
+      SELECT id,0,$12,$2 FROM changed
+      ON CONFLICT(product_id,position) DO UPDATE SET asset_key=NULL,url=excluded.url,alt_text=excluded.alt_text
+    `, [key,name,description,category,collection,amount,sizes,colors,b.isNew,pos,b.published,image]);
+    res.json({ id: key });
+  });
+  router.delete("/products/:id", async (req, res) => {
+    const key = id(req.params.id);
+    if (!key) { res.status(400).json({ error: "invalid_entry" }); return; }
+    const result = await database.query("UPDATE catalog.products SET published_at=NULL WHERE id=$1 RETURNING id", [key]);
+    if (!result.rows.length) { res.status(404).json({ error: "not_found" }); return; }
+    res.json({ id: key });
+  });
+  router.use((err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const code = (err as { code?: unknown })?.code;
+    if (code === "23503" || code === "23505" || code === "23514") {
+      res.status(409).json({ error: "catalog_conflict" }); return;
+    }
+    next(err);
+  });
+  return router;
+}

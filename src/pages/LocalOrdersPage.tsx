@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { z } from "zod";
+import LocalCatalogAdmin from "@/components/LocalCatalogAdmin";
 import { localCheckoutApi } from "@/components/LocalCheckoutForm";
 
 const orders = z.object({ orders: z.array(z.object({
@@ -76,6 +77,7 @@ export default function LocalOrdersPage() {
           <p>{o.paymentMethod === "cash" ? "Espèces" : "Mobile Money"} · {paymentLabels[o.paymentStatus]}</p>
         </article>
       ))}
+      <LocalCatalogAdmin />
     </main>
   );
 }
