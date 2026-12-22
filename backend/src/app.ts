@@ -2,10 +2,11 @@ import express from "express";
 import type { Pool } from "pg";
 import { parseOrderInput } from "./order-input.ts";
 import { saveOrder } from "./order-service.ts";
+import { localOrderListing } from "./local-admin.ts";
 
 const productId = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-export function createApp(database: Pick<Pool, "query">, origins: ReadonlySet<string>, checkoutDatabase?: Pick<Pool, "query">) {
+export function createApp(database: Pick<Pool, "query">, origins: ReadonlySet<string>, checkoutDatabase?: Pick<Pool, "query">, localAdminToken?: string) {
   const app = express();
   app.disable("x-powered-by");
   app.set("query parser", "simple");
@@ -29,6 +30,7 @@ export function createApp(database: Pick<Pool, "query">, origins: ReadonlySet<st
       const checkoutPreflight = checkoutDatabase && req.path === "/orders";
       res.set("Access-Control-Allow-Methods", checkoutPreflight ? "POST, OPTIONS" : "GET, HEAD, OPTIONS");
       if (checkoutPreflight) res.set("Access-Control-Allow-Headers", "Content-Type");
+      if (checkoutDatabase && localAdminToken && req.path === "/admin/orders") res.set("Access-Control-Allow-Headers", "Authorization");
       return res.sendStatus(204);
     }
     if (Object.keys(req.query).length > 0) {
@@ -73,6 +75,10 @@ export function createApp(database: Pick<Pool, "query">, origins: ReadonlySet<st
       if (!receipt) return res.status(409).json({ error: "order_not_accepted" });
       return res.status(201).json(receipt);
     });
+  }
+
+  if (checkoutDatabase && localAdminToken) {
+    app.get("/api/v1/admin/orders", localOrderListing(checkoutDatabase, localAdminToken));
   }
 
   app.use((_req, res) => {

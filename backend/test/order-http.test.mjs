@@ -10,9 +10,9 @@ const order = {
   payment: "cash", items: [{ id: "hijab-test", quantity: 2 }], totalFcfa: 1,
 };
 
-async function withServer(db, run) {
+async function withServer(db, run, adminToken) {
   const readOnly = { query: async () => { throw new Error("Unexpected catalog read"); } };
-  const server = createApp(readOnly, new Set([origin]), db).listen(0, "127.0.0.1");
+  const server = createApp(readOnly, new Set([origin]), db, adminToken).listen(0, "127.0.0.1");
   try {
     await once(server, "listening");
     await run("http://127.0.0.1:" + server.address().port + "/api/v1/orders");
@@ -67,6 +67,7 @@ test("catalogue PostgreSQL local → HTTP → commande persistée", { skip: !int
       VALUES ('hijab-test','Hijab de test','Fictif','hijabs','test',2000,ARRAY['unique'],ARRAY['bleu'],now());
       INSERT INTO catalog.product_images(product_id,position,asset_key) VALUES ('hijab-test',0,'hijab.jpg');
     `);
+    const adminToken = (await import("node:crypto")).randomBytes(32).toString("base64url");
     await withServer(db, async (endpoint) => {
       const pickup = await fetch(endpoint, options(order));
       assert.equal(pickup.status, 201);
@@ -77,11 +78,35 @@ test("catalogue PostgreSQL local → HTTP → commande persistée", { skip: !int
       assert.equal((await delivery.json()).totalFcfa, null);
       const missing = await fetch(endpoint, options({ ...order, requestId: "550e8400-e29b-41d4-a716-446655440002", items: [{ id: "absent", quantity: 1 }] }));
       assert.equal(missing.status, 409);
-    });
+      const admin = endpoint.replace(/\/orders$/, "/admin/orders");
+      assert.equal((await fetch(admin)).status, 401);
+      const adminResult = await fetch(admin, { headers: { Authorization: "Bearer " + adminToken } });
+      assert.equal(adminResult.status, 200);
+      const saved = (await adminResult.json()).orders;
+      assert.equal(saved.length, 2);
+      assert.ok(saved.every((item) => item.paymentStatus === "pending" && item.subtotalFcfa === 4000));
+    }, adminToken);
     const { rows } = await db.query("SELECT payment_status,status.order_status FROM checkout.orders status ORDER BY request_id");
     assert.deepEqual(rows, Array.from({ length: 2 }, () => ({ payment_status: "pending", order_status: "pending_confirmation" })));
   } finally {
     await db.query("ROLLBACK");
     await db.end();
   }
+});
+
+test("local administrator endpoint protects order details on the server", async () => {
+  const { randomBytes } = await import("node:crypto");
+  const token = randomBytes(32).toString("base64url");
+  const db = { query: async () => ({ rows: [{ id: "fictitious-order" }] }) };
+  const server = createApp(db, new Set([origin]), db, token).listen(0, "127.0.0.1");
+  try {
+    await once(server, "listening");
+    const url = "http://127.0.0.1:" + server.address().port + "/api/v1/admin/orders";
+    assert.equal((await fetch(url)).status, 401);
+    assert.equal((await fetch(url, { headers: { Authorization: "Bearer " + randomBytes(32).toString("base64url") } })).status, 401);
+    const reply = await fetch(url, { headers: { Origin: origin, Authorization: "Bearer " + token } });
+    assert.equal(reply.status, 200);
+    assert.equal(reply.headers.get("cache-control"), "no-store");
+    assert.deepEqual(await reply.json(), { orders: [{ id: "fictitious-order" }] });
+  } finally { await new Promise((resolve) => server.close(resolve)); }
 });

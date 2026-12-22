@@ -100,3 +100,5 @@ La route `POST /api/v1/orders` est désactivée par défaut. Pour travailler loc
 Le serveur lit les prix du catalogue publié et garde les commandes et paiements en attente. La livraison ne reçoit pas de prix inventé : son total reste indisponible avant validation des frais.
 
 Pour le test HTTP réel, démarrez un PostgreSQL local vide et jetable, puis fournissez son URL par `NOURA_LOCAL_ORDER_TEST_URL` à `npm test` dans le dossier backend. Le test applique les migrations et ses données fictives dans une transaction annulée à la fin. L'accès public au catalogue existant n'est pas modifié et son rôle ne reçoit aucun accès aux commandes.
+
+Pour consulter ces commandes fictives, configurez aussi `LOCAL_ADMIN_TEST_TOKEN` dans le processus API : une valeur aléatoire base64url de 43 caractères (32 octets). Saisissez-la directement dans `/admin` du frontend de développement ; ne la mettez ni dans Git ni dans `VITE_*`. Elle n'est pas conservée par le navigateur. Cet écran de test n'est pas un compte propriétaire ni une méthode de connexion à déployer.

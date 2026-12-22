@@ -4,6 +4,7 @@ import type { CartItem } from "@/context/CartContext";
 
 const api = import.meta.env.VITE_LOCAL_CHECKOUT_URL?.trim().replace(/\/+$/, "");
 export const localCheckoutEnabled = Boolean(import.meta.env.DEV && api && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(api));
+export const localCheckoutApi = localCheckoutEnabled ? api : undefined;
 const schema = z.object({
   id: z.string().uuid(),
   subtotalFcfa: z.number().int().nonnegative(),

@@ -12,6 +12,8 @@ import ContactPage from "./pages/ContactPage";
 import CartPage from "./pages/CartPage";
 import SearchPage from "./pages/SearchPage";
 import NotFound from "./pages/NotFound";
+import LocalOrdersPage from "./pages/LocalOrdersPage";
+import { localCheckoutEnabled } from "./components/LocalCheckoutForm";
 
 const queryClient = new QueryClient();
 
@@ -31,6 +33,7 @@ const App = () => (
               <Route path="/panier" element={<CartPage />} />
               <Route path="/recherche" element={<SearchPage />} />
             </Route>
+            {localCheckoutEnabled && <Route path="/admin" element={<LocalOrdersPage />} />}
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>
