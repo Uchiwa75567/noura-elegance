@@ -2,6 +2,7 @@ import pg from "pg";
 import { createApp } from "./app.ts";
 import { serverConfig } from "./config.ts";
 import { validLocalAdminToken } from "./local-admin.ts";
+import { validDemoHash } from "./local-login.ts";
 
 function start() {
   let config: ReturnType<typeof serverConfig>;
@@ -40,8 +41,10 @@ function start() {
     process.exitCode = 1;
     return;
   }
+  const adminHash=process.env.LOCAL_ADMIN_TEST_PASSWORD_HASH;
+  if(adminHash && (!checkoutDatabase || !adminToken || !validDemoHash(adminHash))){console.error("Invalid local demo identity configuration.");process.exitCode=1;return;}
   const host = checkoutDatabase ? "127.0.0.1" : "0.0.0.0";
-  const server = createApp(pool, config.origins, checkoutDatabase, adminToken).listen(config.port, host, () => {
+  const server = createApp(pool, config.origins, checkoutDatabase, adminToken, adminHash).listen(config.port, host, () => {
     console.info(`Catalog API listening on port ${config.port}.`);
   });
   server.on("error", async () => {

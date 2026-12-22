@@ -1,6 +1,6 @@
 # Mise en service hors démo locale
 
-État vérifié le 22 décembre : Neon Auth n'est pas activé sur les branches test-catalog ou dev-catalog. Le service Render existant utilise un rôle de lecture du catalogue. Ne pas utiliser le jeton temporaire de la démo comme mécanisme de production ni élargir le rôle public.
+État vérifié le 22 décembre : Neon Auth n'est pas activé sur les branches test-catalog ou dev-catalog. Le service Render existant utilise un rôle de lecture du catalogue. Ne pas utiliser le session temporaire de la démo comme mécanisme de production ni élargir le rôle public.
 
 ## Lot de préproduction à valider
 1. Activer une identité gérée (Neon Auth / Managed Better Auth si compatible avec le projet) sur la seule branche test-catalog. Vérifier la région et les restrictions réseau avant l'activation. N'inviter aucun vrai tiers pendant la validation.
@@ -12,4 +12,4 @@
 7. Ne promouvoir que si tous les critères sont vérifiés, avec plan de retour arrière et confirmation que les bonnes cibles Render, Neon et Vercel sont utilisées.
 
 ## Ce que la démo n'est pas
-Le script local-browser-check.mjs --demo n'est ni un hébergement public, ni un véritable compte administrateur. Les entrées et commandes sont fictives et disparaissent à sa fermeture. Les ports et le code sont renouvelés à chaque lancement.
+Le script local-browser-check.mjs --demo n'est ni un hébergement public, ni un véritable compte administrateur. Les entrées et commandes sont fictives et disparaissent à sa fermeture. Les ports et le mot de passe sont renouvelés à chaque lancement.

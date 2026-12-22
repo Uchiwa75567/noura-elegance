@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import LocalShopSettings from "./LocalShopSettings";
+import { useEffect, useState, type FormEvent } from "react";
+
 import { useQueryClient } from "@tanstack/react-query";
 import { localCheckoutApi } from "@/components/LocalCheckoutForm";
 
@@ -17,21 +17,21 @@ const button = "rounded bg-primary px-3 py-2 text-primary-foreground disabled:op
 const trim = (data: FormData, key: string) => String(data.get(key) ?? "").trim();
 const words = (data: FormData, key: string) => trim(data, key).split(",").map((x) => x.trim()).filter(Boolean);
 
-export default function LocalCatalogAdmin() {
+export default function LocalCatalogAdmin({ accessCode, initialKind }: { accessCode: string; initialKind: "categories" | "collections" | "products" }) {
   const queryClient = useQueryClient();
   const [catalog, setCatalog] = useState<Catalog>(empty);
   const [loaded, setLoaded] = useState(false);
-  const [code, setCode] = useState("");
+  const code = accessCode;
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [kind, setKind] = useState<"categories" | "collections" | "products">("categories");
+  const [kind, setKind] = useState<"categories" | "collections" | "products">(initialKind);
   const [selected, setSelected] = useState("");
   const entry = catalog[kind].find((x) => x.id === selected);
   const product = kind === "products" ? entry as Product | undefined : undefined;
   const collection = kind === "collections" ? entry as Collection | undefined : undefined;
 
   function close() {
-    setCode(""); setCatalog(empty); setLoaded(false); setSelected(""); setMessage("");
+    setCatalog(empty); setLoaded(false); setSelected(""); setMessage("");
   }
 
   async function transact(action?: { path: string; method: "PUT" | "DELETE"; body?: object }) {
@@ -74,20 +74,23 @@ export default function LocalCatalogAdmin() {
     await transact({ path: "/" + kind + "/" + encodeURIComponent(key), method: "PUT", body: values });
   }
 
-  return <section className="space-y-4 border-t pt-8">
+  useEffect(() => { void transact(); }, [accessCode]);
+  return <section className="space-y-4 rounded-xl border bg-white p-5">
     <h2 className="font-serif text-2xl">Catalogue · gestion locale</h2>
     <p className="text-sm text-muted-foreground">Catégories, collections et produits de test. Aucun accès en production.</p>
-    <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => { event.preventDefault(); void transact(); }}>
-      <label className="flex flex-col gap-1">Code de test<input type="password" disabled={busy} value={code} onChange={(event) => { setCode(event.target.value); setLoaded(false); setCatalog(empty); setSelected(""); }} required autoComplete="off" className={field} /></label>
-      <button className={button} disabled={busy}>Charger le catalogue</button>
-      <button type="button" className="rounded border px-3 py-2" onClick={close} disabled={busy}>Fermer</button>
-    </form>
+    <button type="button" className="rounded border px-3 py-2 text-sm" disabled={busy} onClick={()=>void transact()}>Actualiser le catalogue</button>
     {message && <p role="status" className="text-sm">{message}</p>}
     {loaded && <div className="space-y-4">
-      <LocalShopSettings code={code} />
-      <div className="flex flex-wrap gap-2">
-        {(["categories", "collections", "products"] as const).map((value) => <button key={value} type="button" aria-pressed={kind === value} onClick={() => { setKind(value); setSelected(""); }} className={kind === value ? button : "rounded border px-3 py-2"}>{({ categories: "Catégories", collections: "Collections", products: "Produits" })[value]}</button>)}
-      </div>
+
+      <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] gap-6">
+        <div className="space-y-3"><div className="flex items-center justify-between gap-2"><div><h3 className="font-sans font-semibold text-base">{({categories:"Catégories",collections:"Collections",products:"Produits"})[kind]}</h3><p className="text-xs text-muted-foreground">{catalog[kind].length} entrée(s) dans le catalogue local</p></div><button type="button" className="rounded-lg bg-[#895943] text-white px-3 py-2 text-sm" onClick={()=>setSelected("")}>+ Ajouter</button></div>
+        {!catalog[kind].length&&<p className="p-5 text-sm text-muted-foreground rounded-lg border border-dashed">Aucune entrée pour le moment.</p>}
+        {catalog[kind].map(item=><button key={item.id} type="button" onClick={()=>setSelected(item.id)} className={"w-full flex items-center gap-3 p-3 rounded-lg border text-left "+(selected===item.id?"border-[#b8876f] bg-[#faf4ee]":"bg-white hover:bg-[#faf8f5]")}>
+          {kind==="products"&&(item as Product).imageUrl&&<img src={(item as Product).imageUrl!} alt="" className="rounded-md w-12 h-16 object-cover shrink-0"/>}
+          <span className="flex-1 min-w-0"><span className="block text-sm font-medium break-words">{item.name}</span><span className="block text-xs text-muted-foreground mt-1">{kind==="products"?((item as Product).priceFcfa?.toLocaleString("fr-FR")??"Prix à définir")+" FCFA":kind==="collections"?"Collection":"Catégorie"}</span></span>
+          {kind==="products"&&<span className="text-xs rounded-full px-2 py-1 bg-[#f1e4da] text-[#754a36] shrink-0">{(item as Product).published?"Publié":"Brouillon"}</span>}
+        </button>)}
+        </div><div className="space-y-3">
       <label className="flex flex-col gap-1">Sélection
         <select aria-label="Sélection" className={field} value={selected} onChange={(event) => setSelected(event.target.value)}><option value="">Créer une nouvelle entrée</option>{catalog[kind].map((item) => <option key={item.id} value={item.id}>{item.name} ({item.id})</option>)}</select>
       </label>
@@ -110,6 +113,7 @@ export default function LocalCatalogAdmin() {
           {entry && <button type="button" disabled={busy} className="rounded border px-3 py-2" onClick={() => { if (window.confirm(kind === "products" ? "Retirer ce produit du catalogue local ?" : "Supprimer cette entrée locale si elle est inutilisée ?")) void transact({ path: "/" + kind + "/" + encodeURIComponent(entry.id), method: "DELETE" }); }}>{kind === "products" ? "Retirer" : "Supprimer si inutilisée"}</button>}
         </div>
       </form>
+      </div></div>
     </div>}
   </section>;
 }
