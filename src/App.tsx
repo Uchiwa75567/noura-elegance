@@ -33,7 +33,7 @@ const App = () => (
               <Route path="/panier" element={<CartPage />} />
               <Route path="/recherche" element={<SearchPage />} />
             </Route>
-            {import.meta.env.DEV && localCheckoutEnabled && <Route path="/admin" element={<LocalOrdersPage />} />}
+            {import.meta.env.DEV && localCheckoutEnabled && <Route path="/admin/*" element={<LocalOrdersPage />} />}
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>

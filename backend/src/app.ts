@@ -2,7 +2,7 @@ import express from "express";
 import type { Pool } from "pg";
 import { parseOrderInput } from "./order-input.ts";
 import { saveOrder } from "./order-service.ts";
-import { localOrderListing, requireLocalAdmin } from "./local-admin.ts";
+import { localOrderListing, localOrderDetail, requireLocalAdmin } from "./local-admin.ts";
 import { localCatalogAdministration } from "./catalog-admin.ts";
 import { readShopSettings, writeShopSettings } from "./shop-settings.ts";
 import { localAdminLogin } from "./local-login.ts";
@@ -25,7 +25,7 @@ export function createApp(database: Pick<Pool, "query">, origins: ReadonlySet<st
   });
 
   app.get("/health", (_req, res) => {
-    res.json({ status: "ok" });
+    res.json({ status: "ok", ...(checkoutDatabase&&localAdminToken?{localDemoVersion:2}:{}) });
   });
 
   app.use("/api/v1", (req, res, next) => {
@@ -34,9 +34,9 @@ export function createApp(database: Pick<Pool, "query">, origins: ReadonlySet<st
       res.set("Access-Control-Allow-Methods", checkoutPreflight ? "POST, OPTIONS" : "GET, HEAD, OPTIONS");
       if (checkoutPreflight) res.set("Access-Control-Allow-Headers", "Content-Type");
       if (checkoutDatabase && localAdminToken && localAdminHash && req.path === "/admin/login") { res.set("Access-Control-Allow-Methods","POST, OPTIONS"); res.set("Access-Control-Allow-Headers","Content-Type"); }
-      if (checkoutDatabase && localAdminToken && req.path === "/admin/orders") res.set("Access-Control-Allow-Headers", "Authorization");
+      if (checkoutDatabase && localAdminToken && (req.path === "/admin/orders" || req.path.startsWith("/admin/orders/"))) res.set("Access-Control-Allow-Headers", "Authorization");
       if (checkoutDatabase && localAdminToken && (req.path === "/admin/catalog" || req.path.startsWith("/admin/catalog/") || req.path === "/admin/settings")) {
-        res.set("Access-Control-Allow-Methods", "GET, PUT, DELETE, OPTIONS");
+        res.set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
         res.set("Access-Control-Allow-Headers", "Authorization, Content-Type");
       }
       return res.sendStatus(204);
@@ -89,6 +89,7 @@ export function createApp(database: Pick<Pool, "query">, origins: ReadonlySet<st
   if (checkoutDatabase && localAdminToken) {
     if (localAdminHash) app.post("/api/v1/admin/login", express.json({limit:"2kb"}), localAdminLogin(localAdminToken,localAdminHash));
     app.get("/api/v1/admin/orders", requireLocalAdmin(localAdminToken), localOrderListing(checkoutDatabase));
+    app.get("/api/v1/admin/orders/:id", requireLocalAdmin(localAdminToken), localOrderDetail(checkoutDatabase));
     app.put("/api/v1/admin/settings", requireLocalAdmin(localAdminToken), express.json({ limit: "8kb" }), writeShopSettings(checkoutDatabase));
     app.use("/api/v1/admin/catalog", localCatalogAdministration(checkoutDatabase, localAdminToken));
   }

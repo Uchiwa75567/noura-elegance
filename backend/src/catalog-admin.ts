@@ -1,4 +1,5 @@
 import express, { type RequestHandler } from "express";
+import { createHash, randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import { requireLocalAdmin } from "./local-admin.ts";
 
@@ -16,6 +17,16 @@ function bodyObject(value: unknown): Record<string, unknown> {
 export function localCatalogAdministration(database: Pick<Pool, "query">, token: string) {
   const router = express.Router();
   router.use(requireLocalAdmin(token));
+  router.post("/photos", express.raw({type:["image/jpeg","image/png","image/webp"],limit:"5mb"}), async(req,res)=>{
+    const bytes=req.body;const mime=req.get("content-type");if(!Buffer.isBuffer(bytes)||bytes.length<12){res.status(400).json({error:"invalid_image"});return;}
+    const valid=mime==="image/jpeg"?bytes[0]===255&&bytes[1]===216&&bytes[2]===255:mime==="image/png"?bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):mime==="image/webp"?bytes.toString("ascii",0,4)==="RIFF"&&bytes.toString("ascii",8,12)==="WEBP":false;
+    if(!valid){res.status(400).json({error:"invalid_image"});return;}
+    if(process.env.NODE_ENV!=="production"&&process.env.LOCAL_PHOTO_FIXTURE==="1"){res.json({url:"https://res.cloudinary.com/dlhosbgdy/image/upload/v1797814419/noura-aicha/photos/abayarose.jpg",simulated:true});return;}
+    const key=process.env.NOURA_CLOUDINARY_API_KEY, secret=process.env.NOURA_CLOUDINARY_API_SECRET; if(!key||!secret){res.status(503).json({error:"upload_unconfigured"});return;}
+    const timestamp=Math.floor(Date.now()/1000).toString(), publicId="noura-aicha/photos/"+randomUUID(), params="public_id="+publicId+"&timestamp="+timestamp;
+    const signature=createHash("sha1").update(params+secret).digest("hex");const form=new FormData();form.set("file",new Blob([new Uint8Array(bytes)],{type:mime}),"photo");form.set("api_key",key);form.set("public_id",publicId);form.set("timestamp",timestamp);form.set("signature",signature);
+    try{const reply=await fetch("https://api.cloudinary.com/v1_1/dlhosbgdy/image/upload",{method:"POST",body:form,signal:AbortSignal.timeout(30000)});if(!reply.ok)throw Error();const body=await reply.json() as {secure_url?:unknown};const url=cloudinaryPhoto(body.secure_url);if(!url)throw Error();res.json({url,simulated:false});}catch{res.status(502).json({error:"upload_failed"});}
+  });
   router.use(express.json({ limit: "16kb" }));
   router.get("/", async (_req, res) => {
     const { rows } = await database.query(`
@@ -61,7 +72,7 @@ export function localCatalogAdministration(database: Pick<Pool, "query">, token:
     const name = text(b.name, 120), description = text(b.description, 2000), category = id(b.categoryId), collection = id(b.collectionId);
     const amount = b.priceFcfa === null ? null : price(b.priceFcfa);
     const sizes = tags(b.sizes), colors = tags(b.colors), pos = position(b.position), image = cloudinaryPhoto(b.imageUrl);
-    if (!key || !name || !description || !category || !collection || !sizes || !colors || pos === null || !image ||
+    if (!key || !name || !description || !category || !collection || !sizes || !colors || pos === null || (b.imageUrl!==null&&!image) || (b.published&&!image) ||
         typeof b.published !== "boolean" || typeof b.isNew !== "boolean" || (b.priceFcfa !== null && amount === null) || (b.published && amount === null)) {
       res.status(400).json({ error: "invalid_product" }); return;
     }
@@ -74,9 +85,9 @@ export function localCatalogAdministration(database: Pick<Pool, "query">, token:
           collection_id=excluded.collection_id,price_fcfa=excluded.price_fcfa,sizes=excluded.sizes,colors=excluded.colors,
           is_new=excluded.is_new,position=excluded.position,published_at=excluded.published_at
         RETURNING id
-      )
+      ), removed AS (DELETE FROM catalog.product_images WHERE product_id IN (SELECT id FROM changed) AND position=0 AND $12::text IS NULL)
       INSERT INTO catalog.product_images(product_id,position,url,alt_text)
-      SELECT id,0,$12,$2 FROM changed
+      SELECT id,0,$12,$2 FROM changed WHERE $12::text IS NOT NULL
       ON CONFLICT(product_id,position) DO UPDATE SET asset_key=NULL,url=excluded.url,alt_text=excluded.alt_text
     `, [key,name,description,category,collection,amount,sizes,colors,b.isNew,pos,b.published,image]);
     res.json({ id: key });

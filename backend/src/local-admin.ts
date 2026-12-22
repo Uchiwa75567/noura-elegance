@@ -33,3 +33,11 @@ export function localOrderListing(database: Pick<Pool, "query">): RequestHandler
     res.json({ orders: rows });
   };
 }
+
+export function localOrderDetail(database: Pick<Pool,"query">): RequestHandler {
+ return async (req,res) => {
+ const key=req.params.id; if(typeof key!=="string"||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(key)){res.status(404).json({error:"not_found"});return;}
+ const {rows}=await database.query(`SELECT id, created_at AS "createdAt", customer_name AS "customerName",customer_phone AS "phone",fulfillment,delivery_address AS "deliveryAddress",payment_method AS "paymentMethod",payment_status AS "paymentStatus",order_status AS "orderStatus",subtotal_fcfa AS "subtotalFcfa",total_fcfa AS "totalFcfa",delivery_fee_fcfa AS "deliveryFeeFcfa",items FROM checkout.orders WHERE id=$1::uuid`,[key]);
+ if(!rows.length){res.status(404).json({error:"not_found"});return;} res.json({order:rows[0]});
+ };
+}

@@ -9,11 +9,11 @@ export async function saveOrder(database: Pick<Pool, "query">, order: OrderInput
     WITH requested AS (
        SELECT id, quantity FROM jsonb_to_recordset($7::jsonb) AS x(id text, quantity integer)
     ), quoted AS (
-       SELECT p.id, p.name, p.price, q.quantity
+       SELECT p.id, p.name, p.price, p.image ->> 'url' AS photo, q.quantity
        FROM requested q JOIN catalog.public_products p USING (id)
     ), checked AS (
        SELECT COUNT(*) AS found, COALESCE(SUM(price::bigint * quantity), 0) AS subtotal,
-              jsonb_agg(jsonb_build_object('id', id, 'name', name, 'unitPriceFcfa', price, 'quantity', quantity) ORDER BY id) AS items
+              jsonb_agg(jsonb_build_object('id', id, 'name', name, 'unitPriceFcfa', price, 'quantity', quantity, 'photo', photo) ORDER BY id) AS items
        FROM quoted
     )
     INSERT INTO checkout.orders (
