@@ -2,12 +2,14 @@ import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
 import { Minus, Plus, X } from "lucide-react";
 import { useCart } from "@/context/CartContext";
-import { useState } from "react";
 import { toast } from "sonner";
+import { useState, type ComponentProps } from "react";
+import { LocalCheckoutForm, OrderReceipt, localCheckoutEnabled } from "@/components/LocalCheckoutForm";
 
 const CartPage = () => {
-  const { items, updateQuantity, removeItem, totalPrice, totalItems } = useCart();
-  const [promoCode, setPromoCode] = useState("");
+  const { items, updateQuantity, removeItem, clearCart, totalPrice, totalItems } = useCart();
+
+  const [receipt, setReceipt] = useState<ComponentProps<typeof OrderReceipt>["result"]>();
 
   return (
     <div className="py-8 md:py-12">
@@ -26,7 +28,7 @@ const CartPage = () => {
           Votre <em className="italic">Panier</em>
         </motion.h1>
 
-        {items.length === 0 ? (
+        {receipt ? <OrderReceipt result={receipt} /> : items.length === 0 ? (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -62,6 +64,7 @@ const CartPage = () => {
                       <div className="flex items-start justify-between">
                         <h3 className="font-serif text-lg font-light">{item.product.name}</h3>
                         <button
+                          aria-label="Supprimer cet article"
                           onClick={() => removeItem(item.product.id)}
                           className="text-muted-foreground hover:text-foreground transition-colors p-1"
                         >
@@ -72,6 +75,7 @@ const CartPage = () => {
                     </div>
                     <div className="flex items-center gap-3">
                       <button
+                        aria-label="Réduire la quantité"
                         onClick={() => updateQuantity(item.product.id, item.quantity - 1)}
                         className="w-8 h-8 border border-border flex items-center justify-center hover:border-primary transition-colors rounded-sm"
                       >
@@ -79,6 +83,7 @@ const CartPage = () => {
                       </button>
                       <span className="font-sans text-sm tabular-nums w-6 text-center">{item.quantity}</span>
                       <button
+                        aria-label="Augmenter la quantité"
                         onClick={() => updateQuantity(item.product.id, item.quantity + 1)}
                         className="w-8 h-8 border border-border flex items-center justify-center hover:border-primary transition-colors rounded-sm"
                       >
@@ -101,27 +106,7 @@ const CartPage = () => {
                   </div>
                   <div className="flex justify-between font-sans text-sm">
                     <span className="text-muted-foreground">Livraison</span>
-                    <span className="text-accent">Gratuite</span>
-                  </div>
-                </div>
-
-                {/* Promo code */}
-                <div className="mb-6">
-                  <label className="block text-xs tracking-widest uppercase font-sans text-muted-foreground mb-2">Code promo</label>
-                  <div className="flex">
-                    <input
-                      type="text"
-                      value={promoCode}
-                      onChange={(e) => setPromoCode(e.target.value)}
-                      placeholder="Entrez votre code"
-                      className="flex-1 border border-border bg-transparent px-3 py-2 text-sm font-sans focus:outline-none focus:border-primary rounded-sm"
-                    />
-                    <button
-                      onClick={() => toast.info("Code promo appliqué !")}
-                      className="bg-foreground text-background px-4 py-2 text-xs font-sans font-medium ml-2 rounded-sm"
-                    >
-                      OK
-                    </button>
+                    <span className="text-muted-foreground">À confirmer</span>
                   </div>
                 </div>
 
@@ -130,14 +115,16 @@ const CartPage = () => {
                   <span className="tabular-nums">{totalPrice.toLocaleString("fr-FR")} FCFA</span>
                 </div>
 
+                {localCheckoutEnabled ? <LocalCheckoutForm items={items} onSuccess={(result) => { setReceipt(result); clearCart(); }} /> : (
                 <motion.button
                   whileHover={{ y: -2 }}
                   whileTap={{ scale: 0.98 }}
-                  onClick={() => toast.success("Commande confirmée !")}
+                  onClick={() => toast.info("Validation des commandes indisponible pour le moment.")}
                   className="w-full bg-primary text-primary-foreground py-4 text-xs tracking-widest uppercase font-sans font-bold hover:bg-primary/90 transition-colors rounded-sm"
                 >
                   Passer commande
                 </motion.button>
+                )}
               </div>
             </div>
           </div>

@@ -92,3 +92,11 @@ Déployer depuis la branche isolée. Appliquer d’abord `npm run migrate` sur `
 - Réglages de boutique et de livraison avec validation et historique des changements.
 - Commandes et lignes de commande avec le prix FCFA figé côté serveur, les variantes, les statuts et l’idempotence. Les règles de livraison et le traitement des paiements devront faire l’objet de leur propre lot.
 - Administration authentifiée pour les réglages, le catalogue et la publication avec rôles, journal d’audit et opérations Cloudinary après validation des médias.
+
+## Essai local des commandes
+
+La route `POST /api/v1/orders` est désactivée par défaut. Pour travailler localement, appliquez les migrations au PostgreSQL **jetable et local**, configurez `DATABASE_URL` et `LOCAL_CHECKOUT_DATABASE_URL` uniquement dans le processus de développement, et ajoutez l'origine exacte du frontend local à `CORS_ORIGINS`. Le serveur activé pour cet essai écoute uniquement sur `127.0.0.1` et refuse le démarrage en mode production avec ce réglage. Lancez le frontend en mode développement avec `VITE_API_BASE_URL` et `VITE_LOCAL_CHECKOUT_URL` qui pointent vers l'API locale. Utilisez exclusivement des coordonnées et des articles fictifs.
+
+Le serveur lit les prix du catalogue publié et garde les commandes et paiements en attente. La livraison ne reçoit pas de prix inventé : son total reste indisponible avant validation des frais.
+
+Pour le test HTTP réel, démarrez un PostgreSQL local vide et jetable, puis fournissez son URL par `NOURA_LOCAL_ORDER_TEST_URL` à `npm test` dans le dossier backend. Le test applique les migrations et ses données fictives dans une transaction annulée à la fin. L'accès public au catalogue existant n'est pas modifié et son rôle ne reçoit aucun accès aux commandes.

@@ -1,9 +1,11 @@
 import express from "express";
 import type { Pool } from "pg";
+import { parseOrderInput } from "./order-input.ts";
+import { saveOrder } from "./order-service.ts";
 
 const productId = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-export function createApp(database: Pick<Pool, "query">, origins: ReadonlySet<string>) {
+export function createApp(database: Pick<Pool, "query">, origins: ReadonlySet<string>, checkoutDatabase?: Pick<Pool, "query">) {
   const app = express();
   app.disable("x-powered-by");
   app.set("query parser", "simple");
@@ -24,7 +26,9 @@ export function createApp(database: Pick<Pool, "query">, origins: ReadonlySet<st
 
   app.use("/api/v1", (req, res, next) => {
     if (req.method === "OPTIONS") {
-      res.set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+      const checkoutPreflight = checkoutDatabase && req.path === "/orders";
+      res.set("Access-Control-Allow-Methods", checkoutPreflight ? "POST, OPTIONS" : "GET, HEAD, OPTIONS");
+      if (checkoutPreflight) res.set("Access-Control-Allow-Headers", "Content-Type");
       return res.sendStatus(204);
     }
     if (Object.keys(req.query).length > 0) {
@@ -59,11 +63,28 @@ export function createApp(database: Pick<Pool, "query">, origins: ReadonlySet<st
     res.json(rows[0].product);
   });
 
+  if (checkoutDatabase) {
+    app.post("/api/v1/orders", express.json({ limit: "12kb" }), async (req, res) => {
+      res.set("Cache-Control", "no-store");
+      if (!req.is("application/json")) return res.status(415).json({ error: "json_required" });
+      const order = parseOrderInput(req.body);
+      if (!order) return res.status(400).json({ error: "invalid_order" });
+      const receipt = await saveOrder(checkoutDatabase, order);
+      if (!receipt) return res.status(409).json({ error: "order_not_accepted" });
+      return res.status(201).json(receipt);
+    });
+  }
+
   app.use((_req, res) => {
     res.status(404).json({ error: "not_found" });
   });
 
   const handleError: express.ErrorRequestHandler = (err, _req, res, _next) => {
+    const status = (err as { status?: number } | null)?.status;
+    if (status === 400 || status === 413) {
+      res.status(status).json({ error: status === 413 ? "payload_too_large" : "invalid_json" });
+      return;
+    }
     if (err instanceof URIError) {
       res.status(400).json({ error: "malformed_path" });
       return;
