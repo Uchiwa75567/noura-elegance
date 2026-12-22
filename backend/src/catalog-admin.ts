@@ -14,7 +14,7 @@ function bodyObject(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
 
-export function localCatalogAdministration(database: Pick<Pool, "query">, authorization: string | RequestHandler, allowLocalFixture=false) {
+export function localCatalogAdministration(database: Pick<Pool, "query">, authorization: string | RequestHandler, allowLocalFixture=false, managedPreproduction=false) {
   const router = express.Router();
   router.use(typeof authorization === "string" ? requireLocalAdmin(authorization) : authorization);
   router.post("/photos", express.raw({type:["image/jpeg","image/png","image/webp"],limit:"5mb"}), async(req,res)=>{
@@ -23,9 +23,31 @@ export function localCatalogAdministration(database: Pick<Pool, "query">, author
     if(!valid){res.status(400).json({error:"invalid_image"});return;}
     if(allowLocalFixture&&process.env.NODE_ENV!=="production"&&process.env.LOCAL_PHOTO_FIXTURE==="1"){res.json({url:"https://res.cloudinary.com/dlhosbgdy/image/upload/v1797814419/noura-aicha/photos/abayarose.jpg",simulated:true});return;}
     const key=process.env.NOURA_CLOUDINARY_API_KEY, secret=process.env.NOURA_CLOUDINARY_API_SECRET; if(!key||!secret){res.status(503).json({error:"upload_unconfigured"});return;}
-    const timestamp=Math.floor(Date.now()/1000).toString(), publicId="noura-aicha/photos/"+randomUUID(), params="public_id="+publicId+"&timestamp="+timestamp;
-    const signature=createHash("sha1").update(params+secret).digest("hex");const form=new FormData();form.set("file",new Blob([new Uint8Array(bytes)],{type:mime}),"photo");form.set("api_key",key);form.set("public_id",publicId);form.set("timestamp",timestamp);form.set("signature",signature);
-    try{const reply=await fetch("https://api.cloudinary.com/v1_1/dlhosbgdy/image/upload",{method:"POST",body:form,signal:AbortSignal.timeout(30000)});if(!reply.ok)throw Error();const body=await reply.json() as {secure_url?:unknown};const url=cloudinaryPhoto(body.secure_url);if(!url)throw Error();res.json({url,simulated:false});}catch{res.status(502).json({error:"upload_failed"});}
+    const timestamp=Math.floor(Date.now()/1000).toString();
+    const folder=managedPreproduction?"noura-aicha/tests":"noura-aicha/photos";
+    const publicId=folder+"/"+randomUUID();
+    // Dynamic Folders separates storage placement from the public delivery ID.
+    const parameters:Record<string,string>={public_id:publicId,timestamp};
+    if(managedPreproduction) Object.assign(parameters,{asset_folder:folder,overwrite:"false",use_asset_folder_as_public_id_prefix:"false"});
+    const signed=Object.keys(parameters).sort().map(name=>name+"="+parameters[name]).join("&");
+    const signature=createHash("sha1").update(signed+secret).digest("hex");
+    const form=new FormData();
+    form.set("file",new Blob([new Uint8Array(bytes)],{type:mime}),"photo");
+    form.set("api_key",key);
+    for(const [name,value] of Object.entries(parameters))form.set(name,value);
+    form.set("signature",signature);
+    try{
+      const reply=await fetch("https://api.cloudinary.com/v1_1/dlhosbgdy/image/upload",{method:"POST",body:form,redirect:"error",signal:AbortSignal.timeout(30000)});
+      if(!reply.ok)throw Error();
+      const body=await reply.json() as {secure_url?:unknown; public_id?:unknown; asset_folder?:unknown; existing?:unknown};
+      const url=cloudinaryPhoto(body.secure_url);
+      if(!url)throw Error();
+      if(managedPreproduction){
+        const path=new URL(url).pathname.replace(/^\/dlhosbgdy\/image\/upload\/(?:v\d+\/)?/,"").replace(/\.(?:jpg|jpeg|png|webp|avif)$/,"");
+        if(body.public_id!==publicId||body.asset_folder!==folder||body.existing===true||path!==publicId)throw Error();
+      }
+      res.json({url,simulated:false});
+    }catch{res.status(502).json({error:"upload_failed"});}
   });
   router.use(express.json({ limit: "16kb" }));
   router.get("/", async (_req, res) => {

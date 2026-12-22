@@ -94,7 +94,7 @@ export function createApp(database: Pick<Pool, "query">, origins: ReadonlySet<st
     app.get("/api/v1/admin/orders", authorize, localOrderListing(adminDatabase));
     app.get("/api/v1/admin/orders/:id", authorize, localOrderDetail(adminDatabase));
     app.put("/api/v1/admin/settings", authorize, express.json({ limit: "8kb" }), writeShopSettings(adminDatabase));
-    app.use("/api/v1/admin/catalog", localCatalogAdministration(adminDatabase, authorize, !managed));
+    app.use("/api/v1/admin/catalog", localCatalogAdministration(adminDatabase, authorize, !managed, Boolean(managed)));
   }
 
   app.use((_req, res) => {
