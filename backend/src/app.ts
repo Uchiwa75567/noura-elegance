@@ -4,6 +4,7 @@ import { parseOrderInput } from "./order-input.ts";
 import { saveOrder } from "./order-service.ts";
 import { localOrderListing, requireLocalAdmin } from "./local-admin.ts";
 import { localCatalogAdministration } from "./catalog-admin.ts";
+import { readShopSettings, writeShopSettings } from "./shop-settings.ts";
 
 const productId = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
@@ -32,7 +33,7 @@ export function createApp(database: Pick<Pool, "query">, origins: ReadonlySet<st
       res.set("Access-Control-Allow-Methods", checkoutPreflight ? "POST, OPTIONS" : "GET, HEAD, OPTIONS");
       if (checkoutPreflight) res.set("Access-Control-Allow-Headers", "Content-Type");
       if (checkoutDatabase && localAdminToken && req.path === "/admin/orders") res.set("Access-Control-Allow-Headers", "Authorization");
-      if (checkoutDatabase && localAdminToken && (req.path === "/admin/catalog" || req.path.startsWith("/admin/catalog/"))) {
+      if (checkoutDatabase && localAdminToken && (req.path === "/admin/catalog" || req.path.startsWith("/admin/catalog/") || req.path === "/admin/settings")) {
         res.set("Access-Control-Allow-Methods", "GET, PUT, DELETE, OPTIONS");
         res.set("Access-Control-Allow-Headers", "Authorization, Content-Type");
       }
@@ -71,6 +72,7 @@ export function createApp(database: Pick<Pool, "query">, origins: ReadonlySet<st
   });
 
   if (checkoutDatabase) {
+    app.get("/api/v1/settings", readShopSettings(checkoutDatabase));
     app.post("/api/v1/orders", express.json({ limit: "12kb" }), async (req, res) => {
       res.set("Cache-Control", "no-store");
       if (!req.is("application/json")) return res.status(415).json({ error: "json_required" });
@@ -84,6 +86,7 @@ export function createApp(database: Pick<Pool, "query">, origins: ReadonlySet<st
 
   if (checkoutDatabase && localAdminToken) {
     app.get("/api/v1/admin/orders", requireLocalAdmin(localAdminToken), localOrderListing(checkoutDatabase));
+    app.put("/api/v1/admin/settings", requireLocalAdmin(localAdminToken), express.json({ limit: "8kb" }), writeShopSettings(checkoutDatabase));
     app.use("/api/v1/admin/catalog", localCatalogAdministration(checkoutDatabase, localAdminToken));
   }
 

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import LocalShopSettings from "./LocalShopSettings";
 import { useQueryClient } from "@tanstack/react-query";
 import { localCheckoutApi } from "@/components/LocalCheckoutForm";
 
@@ -83,6 +84,7 @@ export default function LocalCatalogAdmin() {
     </form>
     {message && <p role="status" className="text-sm">{message}</p>}
     {loaded && <div className="space-y-4">
+      <LocalShopSettings code={code} />
       <div className="flex flex-wrap gap-2">
         {(["categories", "collections", "products"] as const).map((value) => <button key={value} type="button" aria-pressed={kind === value} onClick={() => { setKind(value); setSelected(""); }} className={kind === value ? button : "rounded border px-3 py-2"}>{({ categories: "Catégories", collections: "Collections", products: "Produits" })[value]}</button>)}
       </div>

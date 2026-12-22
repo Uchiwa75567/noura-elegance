@@ -2,17 +2,18 @@ import { useState } from "react";
 import { motion } from "framer-motion";
 import { Mail, Phone, MapPin } from "lucide-react";
 import { toast } from "sonner";
+import { useShopSettings } from "@/hooks/use-shop-settings";
 import { photoUrls } from "@/data/photos";
 
 const heroImage = photoUrls["hero-image.jpg"];
 
 const ContactPage = () => {
+  const settings = useShopSettings();
   const [form, setForm] = useState({ name: "", email: "", subject: "", message: "" });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    toast.success("Message envoyé avec succès !");
-    setForm({ name: "", email: "", subject: "", message: "" });
+    toast.info("Le formulaire ne transmet pas encore les messages. Utilisez les coordonnées affichées.");
   };
 
   return (
@@ -99,24 +100,24 @@ const ContactPage = () => {
                   {
                     icon: <Mail className="w-5 h-5" strokeWidth={1} />,
                     label: "Email",
-                    value: "nourabyaysha@gmail.com",
+                    value: settings ? settings.email : "nourabyaysha@gmail.com",
                   },
                   {
                     icon: <Phone className="w-5 h-5" strokeWidth={1} />,
                     label: "Téléphone",
-                    value: "+221 77 698 91 48",
+                    value: settings ? settings.phone : "+221 77 698 91 48",
                   },
                   {
                     icon: <MapPin className="w-5 h-5" strokeWidth={1} />,
                     label: "Adresse",
-                    value: "Dakar, Sénégal",
+                    value: settings ? settings.address : "Dakar, Sénégal",
                   },
                   {
                     icon: <span className="text-lg leading-none">⏰</span>,
                     label: "Horaires",
-                    value: "Lun - Ven : 09h-20h\nSam : 10h-19h",
+                    value: settings ? settings.hours : "Lun - Ven : 09h-20h\nSam : 10h-19h",
                   },
-                ].map((item) => (
+                ].filter(item => item.value).map((item) => (
                   <div key={item.label} className="flex items-start gap-4">
                     <div className="text-primary mt-0.5">{item.icon}</div>
                     <div>
@@ -127,8 +128,14 @@ const ContactPage = () => {
                 ))}
               </div>
 
+              {settings && <div className="mt-6 flex flex-wrap gap-4">
+                {(["instagram", "tiktok", "facebook", "pinterest"] as const).filter(key => settings[key]).map(key => (
+                  <a key={key} href={settings[key]} rel="noreferrer" target="_blank" className="capitalize text-sm underline">{key}</a>
+                ))}
+              </div>}
+
               {/* Map */}
-              <div className="mt-10">
+              {!settings && <div className="mt-10">
                 <div className="relative aspect-video overflow-hidden rounded-sm border border-border/60 bg-muted shadow-sm">
                   <iframe
                     title="Localisation de NOURA à Dakar, Sénégal"
@@ -151,7 +158,7 @@ const ContactPage = () => {
                 >
                   Ouvrir dans OpenStreetMap
                 </a>
-              </div>
+              </div>}
             </motion.div>
           </div>
         </div>

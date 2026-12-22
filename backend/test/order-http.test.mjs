@@ -57,7 +57,7 @@ test("catalogue PostgreSQL local → HTTP → commande persistée", { skip: !int
   await db.connect();
   try {
     await db.query("BEGIN");
-    for (const migration of ["001_catalog.sql", "002_public_catalog.sql", "003_orders.sql"]) {
+    for (const migration of ["001_catalog.sql", "002_public_catalog.sql", "003_orders.sql", "004_shop_settings.sql"]) {
       await db.query(await readFile(new URL("../migrations/" + migration, import.meta.url), "utf8"));
     }
     await db.query(`
@@ -107,6 +107,12 @@ test("catalogue PostgreSQL local → HTTP → commande persistée", { skip: !int
       assert.equal((await fetch(adminCatalog + "/products/local-product", { method: "DELETE", headers })).status, 200);
       assert.equal((await db.query("SELECT id FROM catalog.public_products WHERE id=$1", ["local-product"])).rows.length, 0);
       assert.equal((await db.query("SELECT id FROM catalog.products WHERE id=$1", ["local-product"])).rows.length, 1);
+      const settings = { email: "test@example.invalid", phone: "", address: "Adresse fictive", hours: "", instagram: "https://www.instagram.com/test/", tiktok: "", facebook: "", pinterest: "" };
+      assert.equal((await fetch(base + "/admin/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(settings) })).status, 401);
+      assert.equal((await fetch(base + "/admin/settings", { method: "PUT", headers, body: JSON.stringify({ ...settings, instagram: "https://example.com/test" }) })).status, 400);
+      assert.equal((await fetch(base + "/admin/settings", { method: "PUT", headers, body: JSON.stringify(settings) })).status, 200);
+      assert.deepEqual((await (await fetch(base + "/settings")).json()).settings, settings);
+
 
     }, adminToken);
     const { rows } = await db.query("SELECT payment_status,status.order_status FROM checkout.orders status ORDER BY request_id");

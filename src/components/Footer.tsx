@@ -1,8 +1,10 @@
 import { Link } from "react-router-dom";
 import { useState } from "react";
 import Logo from "./Logo";
+import { useShopSettings } from "@/hooks/use-shop-settings";
 
 const Footer = () => {
+  const settings = useShopSettings();
   const [email, setEmail] = useState("");
 
   const navLinks = [
@@ -18,7 +20,7 @@ const Footer = () => {
     { href: "#", icon: "/icons/social-instagram.svg", label: "Instagram" },
     { href: "#", icon: "/icons/social-tiktok.svg", label: "TikTok" },
     { href: "#", icon: "/icons/social-facebook.svg", label: "Facebook" },
-  ];
+  ].map(item => settings ? { ...item, href: settings[item.label.toLowerCase() as "instagram" | "tiktok" | "facebook" | "pinterest"] } : item).filter(item => !settings || item.href);
 
   return (
     <footer className="bg-[#cb997e] text-white">
@@ -79,11 +81,11 @@ const Footer = () => {
             </h4>
             <ul className="space-y-3">
               {[
-                { label: "Email", value: "nourabyaysha@gmail.com" },
-                { label: "Téléphone", value: "+221 77 698 91 48" },
-                { label: "Adresse", value: "Dakar, Sénégal" },
-                { label: "Horaires", value: "Lun - Ven : 09h-20h\nSam : 10h-19h" },
-              ].map((item) => (
+                { label: "Email", value: settings ? settings.email : "nourabyaysha@gmail.com" },
+                { label: "Téléphone", value: settings ? settings.phone : "+221 77 698 91 48" },
+                { label: "Adresse", value: settings ? settings.address : "Dakar, Sénégal" },
+                { label: "Horaires", value: settings ? settings.hours : "Lun - Ven : 09h-20h\nSam : 10h-19h" },
+              ].filter(item => item.value).map((item) => (
                 <li key={item.label} className="text-[13px] text-white/80 font-sans">
                   <span className="block text-[11px] uppercase tracking-[1px] text-white/60 mb-0.5">
                     {item.label}
